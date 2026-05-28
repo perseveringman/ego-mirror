@@ -1747,7 +1747,7 @@
       }
 
       metrics.target = resolveSkillTarget(metrics, runtime);
-      skill.effect(metrics, skill, runtime);
+      castSkillWithClones(skill, metrics, runtime);
       runtime.cooldownUntil = state.time + skill.cooldown;
       metrics.player.skillLockUntil = state.time + 0.45;
       const targetLabel = metrics.target ? ` → P${metrics.target.order}` : "";
