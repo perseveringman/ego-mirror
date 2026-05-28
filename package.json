@@ -1,0 +1,15 @@
+{
+  "name": "ego-mirror",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node volcengine-asr-relay.mjs",
+    "start": "node volcengine-asr-relay.mjs",
+    "start:asr-relay": "node volcengine-asr-relay.mjs",
+    "check": "node --check volcengine-asr-relay.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {}
+}

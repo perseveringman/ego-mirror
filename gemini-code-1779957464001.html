@@ -1,0 +1,3836 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ego Mirror / AI 互动艺术装置</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f8fbff;
+      --muted: rgba(248, 251, 255, 0.66);
+      --panel: rgba(7, 10, 18, 0.64);
+      --panel-strong: rgba(7, 10, 18, 0.86);
+      --line: rgba(255, 255, 255, 0.16);
+      --accent: #d8fbff;
+      --cyan: #77f7ff;
+      --violet: #b488ff;
+      --gold: #ffd58a;
+      --rose: #ff8fc8;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --camera-preview-height: clamp(83px, 10.625vw, 138px);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #020308;
+      color: var(--ink);
+      font-family:
+        Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      touch-action: none;
+    }
+
+    #stage,
+    #gestureLayer {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+    }
+
+    #gestureLayer {
+      pointer-events: none;
+      mix-blend-mode: screen;
+    }
+
+    video {
+      position: fixed;
+      right: 14px;
+      top: calc(12px + var(--safe-top));
+      width: min(17vw, 220px);
+      min-width: 132px;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 18px;
+      opacity: 0;
+      transform: scaleX(-1);
+      pointer-events: none;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      z-index: 10;
+      filter: grayscale(0.9) contrast(1.25);
+    }
+
+    body.show-video video {
+      opacity: 0.34;
+      transform: scaleX(-1) translateY(0);
+    }
+
+    .topbar {
+      position: static;
+      z-index: 8;
+      pointer-events: none;
+    }
+
+    .brand {
+      position: fixed;
+      top: calc(12px + var(--safe-top));
+      left: 14px;
+      z-index: 8;
+      max-width: min(340px, 27vw);
+      pointer-events: auto;
+    }
+
+    .eyebrow {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 7px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+    }
+
+    .pulse {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--cyan);
+      box-shadow: 0 0 18px var(--cyan), 0 0 48px rgba(119, 247, 255, 0.55);
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%,
+      100% {
+        transform: scale(0.88);
+        opacity: 0.7;
+      }
+      50% {
+        transform: scale(1.35);
+        opacity: 1;
+      }
+    }
+
+    h1 {
+      margin: 0;
+      max-width: 340px;
+      font-size: clamp(28px, 3.4vw, 54px);
+      line-height: 0.9;
+      letter-spacing: -0.06em;
+      font-weight: 760;
+      text-wrap: balance;
+      text-shadow:
+        0 0 26px rgba(119, 247, 255, 0.23),
+        0 18px 80px rgba(0, 0, 0, 0.55);
+    }
+
+    .subtitle {
+      max-width: 340px;
+      margin: 8px 0 0;
+      color: rgba(248, 251, 255, 0.75);
+      font-size: clamp(11px, 0.9vw, 13px);
+      line-height: 1.5;
+      letter-spacing: 0.02em;
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    .status-card {
+      position: fixed;
+      top: calc(12px + var(--safe-top));
+      right: 14px;
+      z-index: 8;
+      width: min(300px, 23vw);
+      pointer-events: auto;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 10px 12px;
+      background:
+        linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
+        var(--panel);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        0 30px 100px rgba(0, 0, 0, 0.32);
+      backdrop-filter: blur(22px);
+      transition: top 0.35s ease;
+    }
+
+    body.show-video .status-card {
+      top: calc(30px + var(--safe-top) + var(--camera-preview-height));
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .status-row:last-child {
+      border-bottom: 0;
+    }
+
+    .status-row strong {
+      color: var(--ink);
+      font-weight: 620;
+      text-align: right;
+    }
+
+    .controls {
+      position: static;
+      z-index: 9;
+      pointer-events: none;
+    }
+
+    .control-panel,
+    .research-panel,
+    .skill-panel {
+      pointer-events: auto;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background:
+        radial-gradient(circle at top left, rgba(119, 247, 255, 0.14), transparent 34%),
+        radial-gradient(circle at bottom right, rgba(180, 136, 255, 0.13), transparent 38%),
+        var(--panel);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.11),
+        0 32px 120px rgba(0, 0, 0, 0.44);
+      backdrop-filter: blur(24px);
+    }
+
+    .control-panel {
+      position: fixed;
+      left: 14px;
+      bottom: calc(14px + var(--safe-bottom));
+      z-index: 9;
+      width: min(560px, 46vw);
+      padding: 10px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 10px;
+    }
+
+    .primary-actions {
+      display: grid;
+      gap: 7px;
+      align-content: start;
+    }
+
+    button,
+    select,
+    input[type="range"] {
+      font: inherit;
+    }
+
+    button,
+    select {
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      min-height: 32px;
+      padding: 0 10px;
+      outline: none;
+      font-size: 12px;
+    }
+
+    button {
+      cursor: pointer;
+      transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+
+    button:hover,
+    select:hover {
+      border-color: rgba(119, 247, 255, 0.45);
+      background: rgba(119, 247, 255, 0.1);
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    .start-btn {
+      min-width: 130px;
+      color: #041012;
+      border: 0;
+      font-weight: 780;
+      background:
+        linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(119, 247, 255, 0.92)),
+        #d8fbff;
+      box-shadow: 0 0 30px rgba(119, 247, 255, 0.24);
+    }
+
+    .control-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(72px, 1fr));
+      gap: 8px;
+    }
+
+    .field {
+      min-width: 0;
+    }
+
+    .field label {
+      display: block;
+      margin: 0 0 4px 2px;
+      color: rgba(248, 251, 255, 0.56);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    select {
+      width: 100%;
+      appearance: none;
+      background-image:
+        linear-gradient(45deg, transparent 50%, rgba(255, 255, 255, 0.72) 50%),
+        linear-gradient(135deg, rgba(255, 255, 255, 0.72) 50%, transparent 50%);
+      background-position:
+        calc(100% - 16px) 14px,
+        calc(100% - 11px) 14px;
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--cyan);
+      transform: translateY(4px);
+    }
+
+    .research-panel {
+      position: fixed;
+      right: 14px;
+      bottom: calc(14px + var(--safe-bottom));
+      z-index: 9;
+      width: min(360px, 28vw);
+      max-height: min(32vh, 300px);
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    .skill-panel {
+      position: fixed;
+      left: 14px;
+      top: calc(156px + var(--safe-top));
+      z-index: 8;
+      width: min(360px, 28vw);
+      max-height: min(56vh, 520px);
+      overflow: hidden;
+      padding: 10px;
+    }
+
+    .skill-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .skill-head strong {
+      color: var(--ink);
+      font-size: 11px;
+      text-align: right;
+    }
+
+    .skill-head button {
+      min-height: 26px;
+      padding: 0 8px;
+      font-size: 10px;
+      letter-spacing: 0;
+      text-transform: none;
+    }
+
+    .skill-panel.is-collapsed {
+      max-height: none;
+    }
+
+    .skill-panel.is-collapsed .skill-list {
+      display: none;
+    }
+
+    .skill-list {
+      display: grid;
+      gap: 7px;
+      max-height: calc(min(56vh, 520px) - 76px);
+      overflow: auto;
+      padding-right: 2px;
+    }
+
+    .player-skill-group {
+      display: grid;
+      gap: 7px;
+    }
+
+    .player-skill-group h3 {
+      margin: 4px 0 -1px;
+      color: rgba(119, 247, 255, 0.78);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .skill-card {
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 14px;
+      padding: 8px;
+      background: rgba(255, 255, 255, 0.045);
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+    }
+
+    .skill-card:hover,
+    .skill-card:focus-visible {
+      border-color: rgba(255, 213, 138, 0.55);
+      background: rgba(255, 213, 138, 0.11);
+      outline: none;
+    }
+
+    .skill-card:active {
+      transform: scale(0.985);
+    }
+
+    .skill-card.is-active {
+      border-color: rgba(119, 247, 255, 0.5);
+      background: rgba(119, 247, 255, 0.1);
+    }
+
+    .skill-card.is-voice {
+      border-color: rgba(255, 213, 138, 0.18);
+    }
+
+    .skill-title {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 5px;
+      font-size: 12px;
+      font-weight: 760;
+    }
+
+    .skill-title span:last-child {
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 520;
+    }
+
+    .skill-steps {
+      display: grid;
+      gap: 3px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      color: rgba(248, 251, 255, 0.58);
+      font-size: 10px;
+      line-height: 1.35;
+    }
+
+    .skill-steps li.is-done {
+      color: rgba(119, 247, 255, 0.82);
+    }
+
+    .skill-steps li.is-current {
+      color: var(--ink);
+      text-shadow: 0 0 14px rgba(119, 247, 255, 0.55);
+    }
+
+    .skill-release {
+      margin-top: 8px;
+      min-height: 18px;
+      color: rgba(255, 213, 138, 0.9);
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
+    .research-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+      padding: 9px 11px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .research-head h2 {
+      margin: 0;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .research-head button {
+      min-height: 28px;
+      font-size: 11px;
+    }
+
+    .research-body {
+      overflow: auto;
+      padding: 10px 11px 11px;
+    }
+
+    .stack-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+
+    .stack-card {
+      min-height: 0;
+      padding: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.055);
+    }
+
+    .stack-card b {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 12px;
+    }
+
+    .stack-card p {
+      margin: 0;
+      color: rgba(248, 251, 255, 0.63);
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      z-index: 20;
+      width: min(520px, calc(100vw - 36px));
+      padding: 18px 20px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 24px;
+      color: rgba(248, 251, 255, 0.78);
+      background: var(--panel-strong);
+      box-shadow: 0 26px 90px rgba(0, 0, 0, 0.54);
+      backdrop-filter: blur(24px);
+      transform: translate(-50%, -50%);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      pointer-events: none;
+    }
+
+    .toast h3 {
+      margin: 0 0 8px;
+      color: var(--ink);
+      font-size: 16px;
+    }
+
+    .toast p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    .toast.is-gone {
+      opacity: 0;
+      transform: translate(-50%, -42%);
+    }
+
+    .corner-mark {
+      position: fixed;
+      right: 14px;
+      top: calc(104px + var(--safe-top));
+      z-index: 7;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: grid;
+      place-items: center;
+      color: rgba(248, 251, 255, 0.62);
+      font-size: 8px;
+      line-height: 1.2;
+      letter-spacing: 0.12em;
+      text-align: center;
+      text-transform: uppercase;
+      background:
+        conic-gradient(from 180deg, rgba(119, 247, 255, 0.32), transparent, rgba(180, 136, 255, 0.32), transparent),
+        rgba(255, 255, 255, 0.03);
+      box-shadow: 0 0 40px rgba(119, 247, 255, 0.14);
+      animation: rotate 20s linear infinite;
+      opacity: 0.62;
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+    }
+
+    body.show-video .corner-mark {
+      opacity: 0;
+    }
+
+    .corner-mark span {
+      display: block;
+      transform: rotate(-10deg);
+    }
+
+    @keyframes rotate {
+      to {
+        rotate: 360deg;
+      }
+    }
+
+    @media (max-width: 980px) {
+      .brand {
+        max-width: min(300px, 46vw);
+      }
+
+      .control-panel {
+        width: auto;
+        right: 12px;
+        grid-template-columns: 1fr;
+      }
+
+      .primary-actions {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .control-grid {
+        grid-template-columns: repeat(2, minmax(120px, 1fr));
+      }
+
+      .research-panel {
+        width: min(300px, 36vw);
+      }
+
+      .skill-panel {
+        width: min(280px, 38vw);
+      }
+    }
+
+    @media (max-width: 680px) {
+      .brand {
+        max-width: calc(100vw - 28px);
+      }
+
+      .control-panel {
+        left: 12px;
+        right: 12px;
+        bottom: calc(12px + var(--safe-bottom));
+      }
+
+      .subtitle,
+      .status-card,
+      .research-panel,
+      .skill-panel,
+      .corner-mark {
+        display: none;
+      }
+
+      .control-grid,
+      .stack-grid,
+      .primary-actions {
+        grid-template-columns: 1fr;
+      }
+
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <canvas id="gestureLayer"></canvas>
+  <video id="camera" playsinline muted></video>
+
+  <main class="topbar" aria-label="项目介绍">
+    <section class="brand">
+      <div class="eyebrow"><span class="pulse"></span> AI Pose Mirror Installation</div>
+      <h1>Ego<br />Mirror</h1>
+      <p class="subtitle">
+        大屏中出现的不是摄像头实拍，而是一个“镜像阶段”的数字自我：实时读取人体姿态，
+        将身体映射成线条、粒子、ASCII、草绘、金属、光晕与动漫化身，并在虚拟数字世界中回应观众。
+      </p>
+    </section>
+
+    <aside class="status-card" aria-label="运行状态">
+      <div class="status-row"><span>Pose engine</span><strong id="engineStatus">Demo skeleton</strong></div>
+      <div class="status-row"><span>Input</span><strong id="inputStatus">鼠标/自动演示</strong></div>
+      <div class="status-row"><span>Voice ASR</span><strong id="voiceStatus">待连接</strong></div>
+      <div class="status-row"><span>Frame mood</span><strong id="moodStatus">待机 / 呼吸</strong></div>
+      <div class="status-row"><span>Installation note</span><strong>投影 / 大屏 / 摄像头</strong></div>
+    </aside>
+  </main>
+
+  <div class="corner-mark" aria-hidden="true"><span>Virtual<br />Self</span></div>
+
+  <aside class="skill-panel" aria-label="技能发招步骤">
+    <div class="skill-head">
+      <span>Hybrid skill pack</span>
+      <strong id="skillPackName">语音 + 手势技能</strong>
+      <button id="collapseSkills" type="button" aria-expanded="true" aria-controls="skillList">收起</button>
+    </div>
+    <div class="skill-list" id="skillList"></div>
+    <div class="skill-release" id="skillRelease">喊出技能名，或完成手势连招，均可释放。</div>
+  </aside>
+
+  <section class="controls" aria-label="互动控制">
+    <div class="control-panel">
+      <div class="primary-actions">
+        <button class="start-btn" id="startCamera">启动摄像头</button>
+        <button id="startVoice">启动语音技能</button>
+        <button id="toggleSound">开启环境声</button>
+        <button id="toggleVideo">显示摄像头</button>
+      </div>
+
+      <div class="control-grid">
+        <div class="field">
+          <label for="avatarMode">数字镜像</label>
+          <select id="avatarMode">
+            <option value="ego">白线小人 / Ego</option>
+            <option value="particles">粒子身体</option>
+            <option value="ascii">ASCII 字符</option>
+            <option value="sketch">草绘残影</option>
+            <option value="metal">3D 金属风</option>
+            <option value="aura">光晕灵体</option>
+            <option value="anime">二次元剪影</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="worldMode">数字世界</label>
+          <select id="worldMode">
+            <option value="void">极简暗室</option>
+            <option value="nebula">粒子星云</option>
+            <option value="grid">透视网格</option>
+            <option value="aurora">极光流体</option>
+            <option value="ink">水墨雾场</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="trailRange">残影</label>
+          <input id="trailRange" type="range" min="0" max="100" value="72" />
+        </div>
+        <div class="field">
+          <label for="reactRange">互动强度</label>
+          <input id="reactRange" type="range" min="0" max="100" value="68" />
+        </div>
+      </div>
+    </div>
+
+    <aside class="research-panel" aria-label="开源调研">
+      <div class="research-head">
+        <h2>Open-source stack research</h2>
+        <button id="collapseResearch">展开</button>
+      </div>
+      <div class="research-body hidden" id="researchBody">
+        <div class="stack-grid">
+          <article class="stack-card">
+            <b>MediaPipe Pose Landmarker</b>
+            <p>浏览器实时姿态识别，33 个身体关键点，适合装置级低延迟人体映射；本原型优先使用它。</p>
+          </article>
+          <article class="stack-card">
+            <b>ml5.js / p5.js</b>
+            <p>创意编程友好，适合教学与快速视觉草图；已有原型可迁移，但生产实时性建议换 MediaPipe。</p>
+          </article>
+          <article class="stack-card">
+            <b>Three.js / PixiJS</b>
+            <p>Three.js 负责 3D 金属、空间光效；PixiJS 适合高性能 2D 粒子与滤镜。</p>
+          </article>
+          <article class="stack-card">
+            <b>Hydra / GLSL / Shadertoy</b>
+            <p>可作为 VJ 式背景、流体、音频响应与 shader 灵感库，后续适合接入现场音乐。</p>
+          </article>
+          <article class="stack-card">
+            <b>Paper.js / Two.js</b>
+            <p>矢量路径、草绘线条、动态笔触系统可用；适合增强视频中“会呼吸的白线身体”。</p>
+          </article>
+          <article class="stack-card">
+            <b>OpenProcessing / The Book of Shaders</b>
+            <p>开放艺术草图与 shader 教程资源库，可作为数字世界背景和交互效果的素材来源。</p>
+          </article>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <div class="toast" id="toast">
+    <h3>装置已进入演示模式</h3>
+    <p>
+      直接移动鼠标可预览“数字镜像”。点击“启动摄像头”后，浏览器会请求权限并使用 AI 姿态识别驱动身体映射。
+      摄像头通常需要通过 localhost 或 HTTPS 打开页面。
+    </p>
+  </div>
+
+  <script type="module">
+    const canvas = document.getElementById("stage");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const fxCanvas = document.getElementById("gestureLayer");
+    const fx = fxCanvas.getContext("2d");
+    const video = document.getElementById("camera");
+
+    const $ = (id) => document.getElementById(id);
+    const ui = {
+      startCamera: $("startCamera"),
+      startVoice: $("startVoice"),
+      toggleSound: $("toggleSound"),
+      toggleVideo: $("toggleVideo"),
+      avatarMode: $("avatarMode"),
+      worldMode: $("worldMode"),
+      trailRange: $("trailRange"),
+      reactRange: $("reactRange"),
+      engineStatus: $("engineStatus"),
+      inputStatus: $("inputStatus"),
+      voiceStatus: $("voiceStatus"),
+      moodStatus: $("moodStatus"),
+      collapseResearch: $("collapseResearch"),
+      researchBody: $("researchBody"),
+      collapseSkills: $("collapseSkills"),
+      skillPackName: $("skillPackName"),
+      skillList: $("skillList"),
+      skillRelease: $("skillRelease"),
+      toast: $("toast"),
+    };
+
+    const POSE_MODEL =
+      "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task";
+    const WASM_ROOT =
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm";
+    const MAX_RENDER_DPR = 1.2;
+    const DEFAULT_ASR_RELAY_URL = "ws://localhost:8787/volcengine-asr";
+
+    const state = {
+      width: 0,
+      height: 0,
+      dpr: Math.min(window.devicePixelRatio || 1, MAX_RENDER_DPR),
+      time: 0,
+      lastTime: performance.now(),
+      frameIndex: 0,
+      pointer: { x: 0, y: 0, active: false },
+      rawPoses: [],
+      players: [],
+      nextPlayerId: 1,
+      poseVelocity: 0,
+      mood: 0,
+      cameraReady: false,
+      modelReady: false,
+      audioReady: false,
+      showVideo: false,
+      soundOn: false,
+      voiceEnabled: false,
+      voiceSocket: null,
+      voiceStream: null,
+      voiceRecorder: null,
+      voiceAudioContext: null,
+      voiceSource: null,
+      voiceProcessor: null,
+      voiceSilentGain: null,
+      voicePcmQueue: [],
+      voiceCooldowns: {},
+      clickCooldowns: {},
+      voiceSpeakerMap: {},
+      nextVoicePlayerIndex: 0,
+      particles: [],
+      sparks: [],
+      skillBursts: [],
+      cloneSummons: [],
+      skillStates: {},
+      skillHudSnapshot: "",
+      lastSkillHudAt: -Infinity,
+      activeSkillPack: null,
+      moodLabel: "",
+      asrRelayUrl: window.localStorage.getItem("volcengineAsrRelayUrl") || DEFAULT_ASR_RELAY_URL,
+      stars: [],
+      asciiGlyphs: " .:-=+*#%@AI01",
+      toneCooldown: 0,
+      landmarker: null,
+      lastVideoTime: -1,
+      lastDetectionAt: 0,
+      scan: 0,
+    };
+
+    const MAX_PLAYERS = 4;
+    const DETECTION_INTERVAL_MS = 1000 / 18;
+    const PLAYER_MISSING_GRACE = 0.55;
+    const MAX_SPARKS = 90;
+    const MAX_SKILL_BURSTS = 36;
+    const SHADOW_CLONE_LIFETIME = 5;
+    const FIXED_AVATAR_HEIGHT_RATIO = 1 / 3;
+    const AVATAR_CENTER_Y_RATIO = 0.5;
+    const AVATAR_CENTER_X_DEADZONE_RATIO = 0.045;
+    const AVATAR_CENTER_X_ADAPT_SECONDS = 0.75;
+
+    const landmarkNames = [
+      "nose",
+      "leftEyeInner",
+      "leftEye",
+      "leftEyeOuter",
+      "rightEyeInner",
+      "rightEye",
+      "rightEyeOuter",
+      "leftEar",
+      "rightEar",
+      "mouthLeft",
+      "mouthRight",
+      "leftShoulder",
+      "rightShoulder",
+      "leftElbow",
+      "rightElbow",
+      "leftWrist",
+      "rightWrist",
+      "leftPinky",
+      "rightPinky",
+      "leftIndex",
+      "rightIndex",
+      "leftThumb",
+      "rightThumb",
+      "leftHip",
+      "rightHip",
+      "leftKnee",
+      "rightKnee",
+      "leftAnkle",
+      "rightAnkle",
+      "leftHeel",
+      "rightHeel",
+      "leftFootIndex",
+      "rightFootIndex",
+    ];
+
+    const bones = [
+      ["leftShoulder", "rightShoulder"],
+      ["leftShoulder", "leftElbow"],
+      ["leftElbow", "leftWrist"],
+      ["rightShoulder", "rightElbow"],
+      ["rightElbow", "rightWrist"],
+      ["leftShoulder", "leftHip"],
+      ["rightShoulder", "rightHip"],
+      ["leftHip", "rightHip"],
+      ["leftHip", "leftKnee"],
+      ["leftKnee", "leftAnkle"],
+      ["leftAnkle", "leftHeel"],
+      ["leftHeel", "leftFootIndex"],
+      ["rightHip", "rightKnee"],
+      ["rightKnee", "rightAnkle"],
+      ["rightAnkle", "rightHeel"],
+      ["rightHeel", "rightFootIndex"],
+    ];
+
+    const palette = {
+      void: ["#03040a", "#090b14", "#d9fbff", "#7ff9ff"],
+      nebula: ["#02030b", "#10103a", "#ff8fc8", "#77f7ff"],
+      grid: ["#03040a", "#061321", "#77f7ff", "#b488ff"],
+      aurora: ["#02050a", "#061721", "#7cffca", "#b488ff"],
+      ink: ["#030303", "#15120f", "#fff7e7", "#b8c2ff"],
+    };
+
+    const ACTIVE_SKILL_PACK = {
+      id: "hybrid-voice-gesture",
+      name: "语音 + 手势技能",
+      skills: [
+        {
+          id: "gesture-spirit-bomb",
+          name: "元气弹外推",
+          hint: "手势",
+          color: "#77f7ff",
+          cooldown: 1.4,
+          timeout: 2.2,
+          trigger: "gesture",
+          steps: [
+            { label: "双手并拢胸前蓄力", match: matchHandsNearChest },
+            { label: "双手托举到头顶", match: matchBothHandsHigh },
+            { label: "双手向外推开发射", match: matchHandsWide },
+          ],
+          effect: spawnSpiritBomb,
+        },
+        {
+          id: "gesture-aura-shield",
+          name: "灵压护盾",
+          hint: "手势",
+          color: "#b488ff",
+          cooldown: 1.2,
+          timeout: 1.6,
+          trigger: "gesture",
+          steps: [
+            { label: "双手举过肩线", match: matchBothHandsHigh },
+            { label: "保持 0.4 秒展开结界", match: matchBothHandsHigh, hold: 0.4 },
+          ],
+          effect: spawnAuraShield,
+        },
+        {
+          id: "gesture-slash-wave",
+          name: "拔刀斩波",
+          hint: "手势",
+          color: "#ffd58a",
+          cooldown: 1.1,
+          timeout: 1.4,
+          trigger: "gesture",
+          steps: [
+            { label: "任意一手举过头顶", match: matchAnyHandHigh },
+            { label: "快速斜划到身体另一侧", match: matchSlashFinish },
+          ],
+          effect: spawnSlashWave,
+        },
+        {
+          id: "gesture-ki-burst",
+          name: "爆气冲击",
+          hint: "手势",
+          color: "#ff8fc8",
+          cooldown: 1.0,
+          timeout: 1.6,
+          trigger: "gesture",
+          steps: [
+            { label: "双手靠近胸口压缩气场", match: matchHandsNearChest },
+            { label: "双手迅速张开", match: matchHandsWide },
+          ],
+          effect: spawnKiBurst,
+        },
+        {
+          id: "shadow-clone",
+          name: "影分身之术",
+          hint: "语音",
+          color: "#77f7ff",
+          cooldown: 1.25,
+          trigger: "voice",
+          voiceAliases: ["影分身", "影分身之术", "多重影分身"],
+          effect: spawnShadowClones,
+        },
+        {
+          id: "rasengan",
+          name: "螺旋丸",
+          hint: "语音",
+          color: "#64d9ff",
+          cooldown: 1.05,
+          trigger: "voice",
+          voiceAliases: ["螺旋丸", "大玉螺旋丸"],
+          radiusScale: 0.12,
+          speed: 520,
+          effect: spawnSpiritBomb,
+        },
+        {
+          id: "chidori",
+          name: "千鸟",
+          hint: "语音",
+          color: "#c9f4ff",
+          cooldown: 0.95,
+          trigger: "voice",
+          voiceAliases: ["千鸟", "雷切"],
+          radiusScale: 0.5,
+          speed: 760,
+          effect: spawnSlashWave,
+        },
+        {
+          id: "fireball",
+          name: "豪火球之术",
+          hint: "语音",
+          color: "#ff8a3d",
+          cooldown: 1.15,
+          trigger: "voice",
+          voiceAliases: ["豪火球", "豪火球之术", "火遁豪火球"],
+          radiusScale: 0.16,
+          speed: 460,
+          effect: spawnSpiritBomb,
+        },
+        {
+          id: "phoenix-fire",
+          name: "凤仙火之术",
+          hint: "语音",
+          color: "#ff5d5d",
+          cooldown: 1.2,
+          trigger: "voice",
+          voiceAliases: ["凤仙火", "凤仙火之术", "火遁凤仙火"],
+          effect: spawnPhoenixFire,
+        },
+        {
+          id: "water-dragon",
+          name: "水龙弹之术",
+          hint: "语音",
+          color: "#55d7ff",
+          cooldown: 1.2,
+          trigger: "voice",
+          voiceAliases: ["水龙弹", "水龙弹之术", "水遁水龙弹"],
+          radiusScale: 0.18,
+          speed: 430,
+          effect: spawnSpiritBomb,
+        },
+        {
+          id: "mud-wall",
+          name: "土流壁",
+          hint: "语音",
+          color: "#d7a35d",
+          cooldown: 1.25,
+          trigger: "voice",
+          voiceAliases: ["土流壁", "土遁土流壁"],
+          radiusScale: 0.5,
+          life: 1.45,
+          effect: spawnAuraShield,
+        },
+        {
+          id: "rasen-shuriken",
+          name: "风遁螺旋手里剑",
+          hint: "语音",
+          color: "#9cf7ff",
+          cooldown: 1.3,
+          trigger: "voice",
+          voiceAliases: ["螺旋手里剑", "风遁螺旋手里剑"],
+          radiusScale: 0.56,
+          speed: 700,
+          effect: spawnSlashWave,
+        },
+        {
+          id: "sharingan",
+          name: "万花筒写轮眼",
+          hint: "语音",
+          color: "#ff2f64",
+          cooldown: 1.4,
+          trigger: "voice",
+          voiceAliases: ["写轮眼", "万花筒写轮眼"],
+          radiusScale: 0.14,
+          effect: spawnKiBurst,
+        },
+        {
+          id: "susanoo",
+          name: "须佐能乎",
+          hint: "语音",
+          color: "#8f65ff",
+          cooldown: 1.6,
+          trigger: "voice",
+          voiceAliases: ["须佐能乎", "须佐"],
+          radiusScale: 0.72,
+          life: 1.8,
+          effect: spawnAuraShield,
+        },
+      ],
+    };
+
+    let audio;
+
+    function resize() {
+      state.dpr = Math.min(window.devicePixelRatio || 1, MAX_RENDER_DPR);
+      state.width = window.innerWidth;
+      state.height = window.innerHeight;
+      for (const target of [canvas, fxCanvas]) {
+        target.width = Math.floor(state.width * state.dpr);
+        target.height = Math.floor(state.height * state.dpr);
+        target.style.width = `${state.width}px`;
+        target.style.height = `${state.height}px`;
+      }
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      fx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      seedStars();
+    }
+
+    function seedStars() {
+      const count = Math.floor(Math.max(70, (state.width * state.height) / 18000));
+      state.stars = Array.from({ length: count }, () => ({
+        x: Math.random() * state.width,
+        y: Math.random() * state.height,
+        z: Math.random(),
+        r: Math.random() * 1.6 + 0.2,
+        phase: Math.random() * Math.PI * 2,
+      }));
+    }
+
+    function showToast(title, message, stay = false) {
+      ui.toast.querySelector("h3").textContent = title;
+      ui.toast.querySelector("p").textContent = message;
+      ui.toast.classList.remove("is-gone");
+      if (!stay) {
+        window.clearTimeout(showToast.timer);
+        showToast.timer = window.setTimeout(() => ui.toast.classList.add("is-gone"), 4600);
+      }
+    }
+
+    async function loadDeploymentConfig() {
+      if (window.localStorage.getItem("volcengineAsrRelayUrl")) return;
+      try {
+        const response = await fetch("/api/config", { cache: "no-store" });
+        if (!response.ok) return;
+        const config = await response.json();
+        if (config.asrRelayUrl) state.asrRelayUrl = normalizeAsrRelayUrl(config.asrRelayUrl);
+      } catch (error) {
+        console.info("[config] using local ASR relay fallback", error.message);
+      }
+    }
+
+    function normalizeAsrRelayUrl(value) {
+      if (!value) return DEFAULT_ASR_RELAY_URL;
+      if (value.startsWith("/")) {
+        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+        return `${protocol}//${window.location.host}${value}`;
+      }
+      if (value.startsWith("https://")) return `wss://${value.slice("https://".length)}`;
+      if (value.startsWith("http://")) return `ws://${value.slice("http://".length)}`;
+      return value;
+    }
+
+    function setStatus(engine, input) {
+      if (engine) ui.engineStatus.textContent = engine;
+      if (input) ui.inputStatus.textContent = input;
+    }
+
+    async function loadPoseModel() {
+      if (state.landmarker) return state.landmarker;
+      const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs");
+      const fileset = await vision.FilesetResolver.forVisionTasks(WASM_ROOT);
+      state.landmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath: POSE_MODEL,
+          delegate: "GPU",
+        },
+        runningMode: "VIDEO",
+        numPoses: MAX_PLAYERS,
+        minPoseDetectionConfidence: 0.45,
+        minPosePresenceConfidence: 0.45,
+        minTrackingConfidence: 0.45,
+      });
+      state.modelReady = true;
+      return state.landmarker;
+    }
+
+    async function startCamera() {
+      ui.startCamera.disabled = true;
+      ui.startCamera.textContent = "启动中...";
+      showToast("正在加载 AI 姿态模型", "首次加载需要下载 MediaPipe 模型。若网络或权限失败，会自动回到演示骨架。", true);
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 960 },
+            height: { ideal: 540 },
+            facingMode: "user",
+          },
+          audio: false,
+        });
+        video.srcObject = stream;
+        await video.play();
+        state.cameraReady = true;
+        setStatus("加载 Pose Landmarker", "摄像头已连接");
+        await loadPoseModel();
+        setStatus("MediaPipe / 多人姿态", "摄像头实时输入");
+        ui.startCamera.textContent = "摄像头运行中";
+        showToast("数字镜像已接管身体", "支持最多 4 人同时识别；站在左右两侧的人会成为技能目标，动作会实时映射到各自数字实体。");
+      } catch (error) {
+        console.error(error);
+        state.cameraReady = false;
+        state.modelReady = false;
+        setStatus("Demo skeleton", "权限/模型不可用");
+        ui.startCamera.disabled = false;
+        ui.startCamera.textContent = "重试摄像头";
+        showToast("摄像头未启动", "请确认页面通过 localhost/HTTPS 打开，并允许摄像头权限。当前继续使用鼠标和自动演示模式。");
+      }
+    }
+
+    function detectPose() {
+      if (!state.cameraReady || !state.modelReady || !state.landmarker || video.readyState < 2) {
+        return;
+      }
+
+      if (state.lastVideoTime === video.currentTime) return;
+      const now = performance.now();
+      if (now - state.lastDetectionAt < DETECTION_INTERVAL_MS) return;
+      state.lastVideoTime = video.currentTime;
+      state.lastDetectionAt = now;
+
+      const result = state.landmarker.detectForVideo(video, now);
+      state.rawPoses = (result.landmarks || [])
+        .slice(0, MAX_PLAYERS)
+        .map((landmarks) => normalizePose(landmarks))
+        .filter(Boolean);
+    }
+
+    function normalizePose(landmarks) {
+      const videoWidth = video.videoWidth || 1280;
+      const videoHeight = video.videoHeight || 720;
+      const pose = {};
+      for (let i = 0; i < landmarks.length; i++) {
+        const lm = landmarks[i];
+        pose[landmarkNames[i]] = {
+          x: (1 - lm.x) * videoWidth,
+          y: lm.y * videoHeight,
+          z: lm.z || 0,
+          visibility: lm.visibility ?? 1,
+        };
+      }
+      return fitCameraPoseToStage(pose, videoWidth, videoHeight);
+    }
+
+    function fitCameraPoseToStage(pose, sourceWidth, sourceHeight) {
+      const anchors = [
+        pose.nose,
+        pose.leftEar,
+        pose.rightEar,
+        pose.leftShoulder,
+        pose.rightShoulder,
+        pose.leftElbow,
+        pose.rightElbow,
+        pose.leftWrist,
+        pose.rightWrist,
+        pose.leftHip,
+        pose.rightHip,
+        pose.leftKnee,
+        pose.rightKnee,
+        pose.leftAnkle,
+        pose.rightAnkle,
+      ].filter((point) => point && point.visibility > 0.34);
+
+      if (anchors.length < 4) {
+        return mapPoseWithCameraAspect(pose, sourceWidth, sourceHeight);
+      }
+
+      const bounds = boundsOf(anchors);
+      const sourceCenter = {
+        x: (bounds.minX + bounds.maxX) / 2,
+        y: (bounds.minY + bounds.maxY) / 2,
+      };
+      const estimatedHeight = estimateHumanHeight(pose, bounds);
+      const targetHeight = state.height * FIXED_AVATAR_HEIGHT_RATIO;
+      const scale = targetHeight / Math.max(estimatedHeight, 1);
+      const targetCenter = {
+        x: state.width * clamp(sourceCenter.x / sourceWidth, 0.16, 0.84),
+        y: state.height * AVATAR_CENTER_Y_RATIO,
+      };
+
+      const fitted = {};
+      for (const [key, point] of Object.entries(pose)) {
+        fitted[key] = {
+          ...point,
+          x: targetCenter.x + (point.x - sourceCenter.x) * scale,
+          y: targetCenter.y + (point.y - sourceCenter.y) * scale,
+        };
+      }
+      return fitted;
+    }
+
+    function mapPoseWithCameraAspect(pose, sourceWidth, sourceHeight) {
+      const points = Object.values(pose).filter((point) => point && point.visibility > 0.1);
+      if (points.length < 2) return pose;
+      const bounds = boundsOf(points);
+      const sourceCenter = {
+        x: (bounds.minX + bounds.maxX) / 2,
+        y: (bounds.minY + bounds.maxY) / 2,
+      };
+      const sourceHeightEstimate = Math.max(bounds.maxY - bounds.minY, sourceHeight * 0.18, 1);
+      const scale = (state.height * FIXED_AVATAR_HEIGHT_RATIO) / sourceHeightEstimate;
+      const targetCenter = {
+        x: state.width * clamp(sourceCenter.x / sourceWidth, 0.16, 0.84),
+        y: state.height * AVATAR_CENTER_Y_RATIO,
+      };
+      const mapped = {};
+      for (const [key, point] of Object.entries(pose)) {
+        mapped[key] = {
+          ...point,
+          x: targetCenter.x + (point.x - sourceCenter.x) * scale,
+          y: targetCenter.y + (point.y - sourceCenter.y) * scale,
+        };
+      }
+      return mapped;
+    }
+
+    function estimateHumanHeight(pose, bounds) {
+      const head = rawHeadCenter(pose);
+      const ankles = [pose.leftAnkle, pose.rightAnkle].filter((point) => point && point.visibility > 0.34);
+      if (head && ankles.length) {
+        const footY = ankles.reduce((sum, point) => sum + point.y, 0) / ankles.length;
+        return Math.abs(footY - head.y);
+      }
+
+      const shoulders = rawMidpointIfVisible(pose.leftShoulder, pose.rightShoulder, 0.34);
+      const hips = rawMidpointIfVisible(pose.leftHip, pose.rightHip, 0.34);
+      if (head && hips) return Math.abs(hips.y - head.y) * 2.05;
+      if (shoulders && hips) return Math.abs(hips.y - shoulders.y) * 3.15;
+      return Math.max(bounds.maxY - bounds.minY, (bounds.maxX - bounds.minX) * 1.4);
+    }
+
+    function boundsOf(points) {
+      return points.reduce(
+        (bounds, point) => ({
+          minX: Math.min(bounds.minX, point.x),
+          minY: Math.min(bounds.minY, point.y),
+          maxX: Math.max(bounds.maxX, point.x),
+          maxY: Math.max(bounds.maxY, point.y),
+        }),
+        { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity },
+      );
+    }
+
+    function rawHeadCenter(pose) {
+      if (pose.nose && pose.nose.visibility > 0.34) return pose.nose;
+      return rawMidpointIfVisible(pose.leftEar, pose.rightEar, 0.34);
+    }
+
+    function rawMidpointIfVisible(a, b, threshold) {
+      if (!a || !b || a.visibility <= threshold || b.visibility <= threshold) return null;
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    }
+
+    function clamp(value, min, max) {
+      return Math.min(max, Math.max(min, value));
+    }
+
+    function makeDemoPose(t) {
+      const cx = state.pointer.active
+        ? state.pointer.x
+        : state.width * (0.5 + Math.sin(t * 0.27) * 0.05);
+      const cy = state.pointer.active
+        ? state.pointer.y
+        : state.height * (0.52 + Math.sin(t * 0.42) * 0.025);
+      const scale = Math.min(state.width, state.height) * 0.3;
+      const sway = Math.sin(t * 1.4) * scale * 0.12;
+      const arm = Math.sin(t * 1.1) * scale * 0.38;
+      const leg = Math.sin(t * 1.8) * scale * 0.25;
+      const headTilt = Math.sin(t * 0.9) * 26;
+
+      const p = (x, y, visibility = 1) => ({ x, y, z: 0, visibility });
+      return {
+        nose: p(cx + headTilt * 0.25, cy - scale * 0.62),
+        leftEar: p(cx - scale * 0.08 + headTilt * 0.2, cy - scale * 0.62),
+        rightEar: p(cx + scale * 0.08 + headTilt * 0.2, cy - scale * 0.62),
+        leftShoulder: p(cx - scale * 0.22 + sway, cy - scale * 0.34),
+        rightShoulder: p(cx + scale * 0.22 + sway, cy - scale * 0.34),
+        leftElbow: p(cx - scale * 0.36 - arm * 0.35, cy - scale * 0.12 + arm * 0.2),
+        rightElbow: p(cx + scale * 0.36 + arm * 0.35, cy - scale * 0.12 - arm * 0.55),
+        leftWrist: p(cx - scale * 0.46 - arm * 0.55, cy + scale * 0.12 + arm * 0.13),
+        rightWrist: p(cx + scale * 0.5 + arm * 0.45, cy - scale * 0.05 - arm * 0.72),
+        leftHip: p(cx - scale * 0.13 - sway * 0.25, cy + scale * 0.18),
+        rightHip: p(cx + scale * 0.13 - sway * 0.25, cy + scale * 0.18),
+        leftKnee: p(cx - scale * 0.16 - leg, cy + scale * 0.55),
+        rightKnee: p(cx + scale * 0.16 + leg * 0.4, cy + scale * 0.55),
+        leftAnkle: p(cx - scale * 0.13 - leg * 0.3, cy + scale * 0.88),
+        rightAnkle: p(cx + scale * 0.13 + leg * 0.25, cy + scale * 0.88),
+      };
+    }
+
+    function updatePlayers(targetPoses, dt) {
+      const detections = targetPoses
+        .map((pose) => ({ pose, center: bodyCenter(pose) || headCenter(pose) }))
+        .filter((detection) => detection.center);
+      const unmatchedPlayers = state.players.filter((player) => state.time - player.lastSeen < PLAYER_MISSING_GRACE);
+      const nextPlayers = [];
+
+      for (const detection of detections) {
+        const match = takeNearestPlayer(unmatchedPlayers, detection);
+        const player =
+          match ||
+          {
+            id: state.nextPlayerId++,
+            pose: null,
+            poseVelocity: 0,
+            stableScale: 0,
+            stableCenterX: 0,
+            lastSeen: state.time,
+            skillLockUntil: 0,
+          };
+        player.pose = smoothPlayerPose(player, detection.pose, dt);
+        player.center = bodyCenter(player.pose) || detection.center;
+        player.scale = bodyScale(player.pose);
+        player.lastSeen = state.time;
+        player.active = true;
+        ensurePlayerSkillStates(player.id);
+        nextPlayers.push(player);
+      }
+
+      for (const player of unmatchedPlayers) player.active = false;
+      state.players = nextPlayers.concat(unmatchedPlayers);
+      const liveIds = new Set(state.players.map((player) => String(player.id)));
+      for (const playerId of Object.keys(state.skillStates)) {
+        if (!liveIds.has(playerId)) delete state.skillStates[playerId];
+      }
+      for (const [speakerKey, playerId] of Object.entries(state.voiceSpeakerMap)) {
+        if (!liveIds.has(String(playerId))) delete state.voiceSpeakerMap[speakerKey];
+      }
+      state.poseVelocity = nextPlayers.reduce((max, player) => Math.max(max, player.poseVelocity), 0);
+      return nextPlayers;
+    }
+
+    function takeNearestPlayer(players, detection) {
+      let bestIndex = -1;
+      let bestDistance = Infinity;
+      for (let i = 0; i < players.length; i++) {
+        const player = players[i];
+        const center = player.center || bodyCenter(player.pose);
+        if (!center) continue;
+        const d = distance(center, detection.center);
+        const threshold = Math.max(120, Math.min(state.width, state.height) * 0.22, (player.scale || 0) * 0.72);
+        if (d < threshold && d < bestDistance) {
+          bestDistance = d;
+          bestIndex = i;
+        }
+      }
+      if (bestIndex < 0) return null;
+      return players.splice(bestIndex, 1)[0];
+    }
+
+    function smoothPlayerPose(player, target, dt) {
+      if (!target) return null;
+      target = stabilizePoseScale(player, target, dt);
+      if (!player.pose) {
+        player.pose = structuredClonePose(target);
+        player.poseVelocity = 0;
+        return player.pose;
+      }
+
+      const alpha = clamp(1 - Math.exp(-dt / 0.055), 0.18, 0.72);
+      let velocity = 0;
+      let count = 0;
+
+      for (const key of Object.keys(target)) {
+        if (!player.pose[key]) player.pose[key] = { ...target[key] };
+        const prev = player.pose[key];
+        const dx = target[key].x - prev.x;
+        const dy = target[key].y - prev.y;
+        velocity += Math.hypot(dx, dy);
+        count++;
+        prev.x += dx * alpha;
+        prev.y += dy * alpha;
+        prev.z += ((target[key].z || 0) - (prev.z || 0)) * alpha;
+        prev.visibility = target[key].visibility;
+        prev.synthetic = target[key].synthetic;
+      }
+
+      player.poseVelocity = player.poseVelocity * 0.78 + (velocity / Math.max(1, count)) * 0.22;
+      return player.pose;
+    }
+
+    function stabilizePoseScale(player, target, dt) {
+      const center = bodyCenter(target) || headCenter(target);
+      const rawScale = bodyScale(target);
+      if (!center || !Number.isFinite(rawScale) || rawScale <= 0) return target;
+
+      player.stableScale = state.height * FIXED_AVATAR_HEIGHT_RATIO;
+      const scaleFactor = player.stableScale / rawScale;
+      if (!Number.isFinite(scaleFactor)) return target;
+
+      const centerDeadzone = state.width * AVATAR_CENTER_X_DEADZONE_RATIO;
+      if (!player.stableCenterX) player.stableCenterX = center.x;
+      const centerDelta = center.x - player.stableCenterX;
+      if (Math.abs(centerDelta) > centerDeadzone) {
+        const alpha = clamp(1 - Math.exp(-dt / AVATAR_CENTER_X_ADAPT_SECONDS), 0.01, 0.08);
+        player.stableCenterX += centerDelta * alpha;
+      }
+
+      const locked = structuredClonePose(target);
+      const targetCenterY = state.height * AVATAR_CENTER_Y_RATIO;
+      for (const point of Object.values(locked)) {
+        point.x = player.stableCenterX + (point.x - center.x) * scaleFactor;
+        point.y = targetCenterY + (point.y - center.y) * scaleFactor;
+      }
+      return locked;
+    }
+
+    function structuredClonePose(pose) {
+      const copy = {};
+      for (const [key, value] of Object.entries(pose)) copy[key] = { ...value };
+      return copy;
+    }
+
+    function shiftPose(pose, dx, dy = 0) {
+      const shifted = structuredClonePose(pose);
+      for (const point of Object.values(shifted)) {
+        point.x += dx;
+        point.y += dy;
+      }
+      return shifted;
+    }
+
+    function good(point) {
+      return point && point.visibility > 0.32;
+    }
+
+    function completeBodyPose(pose) {
+      if (!pose) return null;
+      const completed = structuredClonePose(pose);
+      if (!good(completed.leftShoulder) || !good(completed.rightShoulder)) return completed;
+
+      const leftShoulder = completed.leftShoulder;
+      const rightShoulder = completed.rightShoulder;
+      const shoulderMid = midpoint(leftShoulder, rightShoulder);
+      const shoulderWidth = Math.max(distance(leftShoulder, rightShoulder), Math.min(state.width, state.height) * 0.08);
+      const side = normalizeVector(
+        { x: rightShoulder.x - leftShoulder.x, y: rightShoulder.y - leftShoulder.y },
+        { x: 1, y: 0 },
+      );
+
+      let down = { x: 0, y: 1 };
+      if (good(completed.leftHip) && good(completed.rightHip)) {
+        const hipMid = midpoint(completed.leftHip, completed.rightHip);
+        down = normalizeVector({ x: hipMid.x - shoulderMid.x, y: hipMid.y - shoulderMid.y }, down);
+      }
+
+      const hipWidth = Math.max(
+        good(completed.leftHip) && good(completed.rightHip)
+          ? distance(completed.leftHip, completed.rightHip)
+          : shoulderWidth * 0.62,
+        shoulderWidth * 0.48,
+      );
+      const inferredHipMid = {
+        x: shoulderMid.x + down.x * shoulderWidth * 1.04,
+        y: shoulderMid.y + down.y * shoulderWidth * 1.04,
+      };
+
+      synthesizePoint(completed, "leftHip", inferredHipMid, side, -hipWidth * 0.5, down, 0, 0.66);
+      synthesizePoint(completed, "rightHip", inferredHipMid, side, hipWidth * 0.5, down, 0, 0.66);
+
+      const hipMid = midpoint(completed.leftHip, completed.rightHip);
+      down = normalizeVector({ x: hipMid.x - shoulderMid.x, y: hipMid.y - shoulderMid.y }, { x: 0, y: 1 });
+      const torsoLength = Math.max(distance(shoulderMid, hipMid), shoulderWidth * 0.92);
+
+      completeLeg(completed, "left", -1, side, down, hipWidth, torsoLength);
+      completeLeg(completed, "right", 1, side, down, hipWidth, torsoLength);
+      return completed;
+    }
+
+    function synthesizePoint(pose, key, origin, side, sideOffset, down, downOffset, visibility = 0.72) {
+      if (good(pose[key])) return;
+      pose[key] = {
+        x: origin.x + side.x * sideOffset + down.x * downOffset,
+        y: origin.y + side.y * sideOffset + down.y * downOffset,
+        z: 0,
+        visibility,
+        synthetic: true,
+      };
+    }
+
+    function completeLeg(pose, prefix, sideSign, side, down, hipWidth, torsoLength) {
+      const hipKey = `${prefix}Hip`;
+      const kneeKey = `${prefix}Knee`;
+      const ankleKey = `${prefix}Ankle`;
+      const heelKey = `${prefix}Heel`;
+      const footKey = `${prefix}FootIndex`;
+      const hip = pose[hipKey];
+      const originalKneeVisible = good(pose[kneeKey]);
+
+      synthesizePoint(
+        pose,
+        kneeKey,
+        hip,
+        side,
+        sideSign * hipWidth * 0.54,
+        down,
+        torsoLength * 0.68,
+        0.7,
+      );
+
+      const knee = pose[kneeKey];
+      const ankleOrigin = originalKneeVisible ? knee : hip;
+      const ankleDown = originalKneeVisible ? torsoLength * 0.86 : torsoLength * 1.42;
+      const ankleSide = originalKneeVisible ? -sideSign * hipWidth * 0.18 : sideSign * hipWidth * 0.28;
+      synthesizePoint(pose, ankleKey, ankleOrigin, side, ankleSide, down, ankleDown, 0.68);
+
+      const ankle = pose[ankleKey];
+      synthesizePoint(pose, heelKey, ankle, side, -sideSign * hipWidth * 0.1, down, torsoLength * 0.1, 0.58);
+      synthesizePoint(pose, footKey, ankle, side, sideSign * hipWidth * 0.34, down, torsoLength * 0.08, 0.58);
+    }
+
+    function amplifyPoseMotion(pose) {
+      if (!pose) return null;
+      const center = bodyCenter(pose);
+      if (!center) return pose;
+      const amplified = structuredClonePose(pose);
+      const gains = {
+        leftShoulder: 1.08,
+        rightShoulder: 1.08,
+        leftHip: 1.06,
+        rightHip: 1.06,
+        leftElbow: 1.28,
+        rightElbow: 1.28,
+        leftWrist: 1.48,
+        rightWrist: 1.48,
+        leftPinky: 1.5,
+        rightPinky: 1.5,
+        leftIndex: 1.5,
+        rightIndex: 1.5,
+        leftThumb: 1.5,
+        rightThumb: 1.5,
+        leftKnee: 1.24,
+        rightKnee: 1.24,
+        leftAnkle: 1.36,
+        rightAnkle: 1.36,
+        leftHeel: 1.36,
+        rightHeel: 1.36,
+        leftFootIndex: 1.4,
+        rightFootIndex: 1.4,
+      };
+
+      for (const [key, gain] of Object.entries(gains)) {
+        const point = amplified[key];
+        if (!good(point)) continue;
+        point.x = center.x + (point.x - center.x) * gain;
+        point.y = center.y + (point.y - center.y) * gain;
+      }
+      return amplified;
+    }
+
+    function initSkillPack(pack = ACTIVE_SKILL_PACK) {
+      state.activeSkillPack = pack;
+      state.skillHudSnapshot = "";
+      ui.skillPackName.textContent = pack.name;
+      state.skillStates = {};
+      renderSkillHud();
+    }
+
+    function createSkillRuntimeMap() {
+      const pack = state.activeSkillPack || ACTIVE_SKILL_PACK;
+      return Object.fromEntries(
+        pack.skills.map((skill) => [
+          skill.id,
+          { stepIndex: 0, holdTime: 0, lastStepAt: 0, cooldownUntil: 0, castHand: null, castStartX: 0, targetPlayerId: null },
+        ]),
+      );
+    }
+
+    function ensurePlayerSkillStates(playerId) {
+      if (!state.skillStates[playerId]) state.skillStates[playerId] = createSkillRuntimeMap();
+      return state.skillStates[playerId];
+    }
+
+    function updateSkills(player, players, dt) {
+      const runtimes = ensurePlayerSkillStates(player.id);
+      const metrics = getSkillMetrics(player.pose, player, players);
+      if (!metrics) {
+        return;
+      }
+
+      for (const skill of state.activeSkillPack.skills) {
+        if (skill.trigger === "voice" || !skill.steps?.length) continue;
+        const runtime = runtimes[skill.id];
+        if (!runtime || state.time < runtime.cooldownUntil) continue;
+        if (state.time < player.skillLockUntil && runtime.stepIndex === 0) continue;
+
+        if (runtime.stepIndex > 0 && state.time - runtime.lastStepAt > skill.timeout) {
+          resetSkillRuntime(runtime);
+        }
+
+        const step = skill.steps[runtime.stepIndex];
+        if (!step.match(metrics, runtime)) {
+          runtime.holdTime = 0;
+          continue;
+        }
+
+        if (step.hold) {
+          runtime.holdTime += dt;
+          if (runtime.holdTime < step.hold) continue;
+        }
+
+        if (advanceSkill(skill, runtime, metrics, runtimes)) break;
+      }
+    }
+
+    function advanceSkill(skill, runtime, metrics, runtimes) {
+      const isFinalStep = runtime.stepIndex >= skill.steps.length - 1;
+      if (!isFinalStep) {
+        runtime.stepIndex += 1;
+        runtime.holdTime = 0;
+        runtime.lastStepAt = state.time;
+        ui.skillRelease.textContent = `${skill.name}：${skill.steps[runtime.stepIndex].label}`;
+        return false;
+      }
+
+      metrics.target = resolveSkillTarget(metrics, runtime);
+      skill.effect(metrics, skill, runtime);
+      runtime.cooldownUntil = state.time + skill.cooldown;
+      metrics.player.skillLockUntil = state.time + 0.45;
+      const targetLabel = metrics.target ? ` → P${metrics.target.order}` : "";
+      ui.skillRelease.textContent = `P${metrics.order} 释放：${skill.name}${targetLabel}`;
+      if (state.soundOn && audio) playBell(260 + Math.random() * 260, 0.16);
+      for (const other of Object.values(runtimes)) resetSkillRuntime(other);
+      runtime.cooldownUntil = state.time + skill.cooldown;
+      return true;
+    }
+
+    function resetSkillRuntime(runtime) {
+      runtime.stepIndex = 0;
+      runtime.holdTime = 0;
+      runtime.lastStepAt = 0;
+      runtime.castHand = null;
+      runtime.castStartX = 0;
+      runtime.targetPlayerId = null;
+    }
+
+    async function startVoiceSkills() {
+      if (state.voiceEnabled || state.voiceSocket) {
+        stopVoiceSkills();
+        return;
+      }
+      if (!navigator.mediaDevices?.getUserMedia || !window.WebSocket || !(window.AudioContext || window.webkitAudioContext)) {
+        showToast("语音技能不可用", "当前浏览器不支持麦克风采集或 WebSocket，请使用 Chrome/Edge 并通过 localhost/HTTPS 打开。");
+        return;
+      }
+
+      ui.startVoice.disabled = true;
+      ui.startVoice.textContent = "连接语音...";
+      ui.voiceStatus.textContent = "连接中";
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+          video: false,
+        });
+        const socket = new WebSocket(state.asrRelayUrl);
+        state.voiceStream = stream;
+        state.voiceSocket = socket;
+        let opened = false;
+
+        socket.addEventListener("open", () => {
+          opened = true;
+          startVoiceRecorder(stream, socket);
+          state.voiceEnabled = true;
+          ui.startVoice.disabled = false;
+          ui.startVoice.textContent = "关闭语音技能";
+          ui.voiceStatus.textContent = "火山实时识别";
+          showToast("语音技能已启动", "喊出技能名即可释放；ASR 返回 speaker_id 时会映射到 P1/P2/P3/P4，实现多人分别释放。");
+        });
+        socket.addEventListener("message", (event) => handleVoiceAsrMessage(event.data));
+        socket.addEventListener("close", () => {
+          const wasEnabled = state.voiceEnabled;
+          stopVoiceSkills(false);
+          if (wasEnabled) showToast("语音识别已断开", "火山引擎 ASR Relay 已关闭，语音技能暂停。");
+        });
+        socket.addEventListener("error", (error) => {
+          console.error(error);
+          if (!opened) {
+            showToast(
+              "语音识别连接失败",
+              `请先启动火山引擎实时识别 Relay：${state.asrRelayUrl}。浏览器端不应直接保存 AK/SK。`,
+            );
+          }
+          stopVoiceSkills(false);
+        });
+      } catch (error) {
+        console.error(error);
+        stopVoiceSkills(false);
+        showToast("麦克风未启动", "请允许麦克风权限，并确认页面通过 localhost/HTTPS 打开。");
+      }
+    }
+
+    function startVoiceRecorder(stream, socket) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const context = new AudioCtx();
+      const source = context.createMediaStreamSource(stream);
+      const processor = context.createScriptProcessor(4096, 1, 1);
+      const silentGain = context.createGain();
+      silentGain.gain.value = 0;
+      state.voiceAudioContext = context;
+      state.voiceSource = source;
+      state.voiceProcessor = processor;
+      state.voiceSilentGain = silentGain;
+      state.voicePcmQueue = [];
+      socket.send(
+        JSON.stringify({
+          type: "config",
+          provider: "volcengine",
+          request: {
+            model_name: "bigmodel",
+            enable_speaker_info: true,
+            enable_channel_split: true,
+            enable_punc: true,
+            enable_itn: true,
+            hotwords: getVoiceHotwords(),
+          },
+          audio: {
+            format: "pcm",
+            codec: "raw",
+            sample_rate: 16000,
+            bits: 16,
+            channel: 1,
+          },
+        }),
+      );
+      processor.onaudioprocess = (event) => {
+        if (socket.readyState !== WebSocket.OPEN) return;
+        const pcm = floatTo16BitPcm(downsampleTo16k(event.inputBuffer.getChannelData(0), context.sampleRate));
+        state.voicePcmQueue.push(pcm);
+        const queuedBytes = state.voicePcmQueue.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+        if (queuedBytes < 6400) return;
+        const payload = new Uint8Array(queuedBytes);
+        let offset = 0;
+        for (const chunk of state.voicePcmQueue) {
+          payload.set(new Uint8Array(chunk.buffer), offset);
+          offset += chunk.byteLength;
+        }
+        state.voicePcmQueue = [];
+        socket.send(payload.buffer);
+      };
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(context.destination);
+    }
+
+    function downsampleTo16k(input, inputRate) {
+      const outputRate = 16000;
+      if (inputRate === outputRate) return input;
+      const ratio = inputRate / outputRate;
+      const length = Math.floor(input.length / ratio);
+      const output = new Float32Array(length);
+      for (let i = 0; i < length; i++) {
+        const start = Math.floor(i * ratio);
+        const end = Math.min(input.length, Math.floor((i + 1) * ratio));
+        let sum = 0;
+        for (let j = start; j < end; j++) sum += input[j];
+        output[i] = sum / Math.max(1, end - start);
+      }
+      return output;
+    }
+
+    function floatTo16BitPcm(input) {
+      const output = new Int16Array(input.length);
+      for (let i = 0; i < input.length; i++) {
+        const sample = clamp(input[i], -1, 1);
+        output[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+      }
+      return output;
+    }
+
+    function stopVoiceSkills(closeSocket = true) {
+      const recorder = state.voiceRecorder;
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+      state.voiceRecorder = null;
+
+      state.voiceProcessor?.disconnect();
+      state.voiceSource?.disconnect();
+      state.voiceSilentGain?.disconnect();
+      state.voiceAudioContext?.close();
+      state.voiceProcessor = null;
+      state.voiceSource = null;
+      state.voiceSilentGain = null;
+      state.voiceAudioContext = null;
+      state.voicePcmQueue = [];
+
+      const socket = state.voiceSocket;
+      if (socket && closeSocket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: "end" }));
+        socket.close();
+      }
+      state.voiceSocket = null;
+
+      if (state.voiceStream) {
+        state.voiceStream.getTracks().forEach((track) => track.stop());
+      }
+      state.voiceStream = null;
+      state.voiceEnabled = false;
+      ui.startVoice.disabled = false;
+      ui.startVoice.textContent = "启动语音技能";
+      ui.voiceStatus.textContent = "待连接";
+    }
+
+    function getVoiceHotwords() {
+      return ACTIVE_SKILL_PACK.skills
+        .filter((skill) => skill.trigger === "voice")
+        .flatMap((skill) => [skill.name, ...(skill.voiceAliases || [])]);
+    }
+
+    function handleVoiceAsrMessage(data) {
+      if (typeof data !== "string") return;
+      let payload;
+      try {
+        payload = JSON.parse(data);
+      } catch {
+        payload = { text: data, is_final: true };
+      }
+
+      for (const event of collectTranscriptEvents(payload)) {
+        handleVoiceTranscript(event);
+      }
+    }
+
+    function collectTranscriptEvents(payload) {
+      const events = [];
+      const visit = (node) => {
+        if (!node) return;
+        if (typeof node === "string") {
+          events.push({ text: node, isFinal: true, speakerId: null });
+          return;
+        }
+        if (Array.isArray(node)) {
+          node.forEach(visit);
+          return;
+        }
+        if (typeof node !== "object") return;
+
+        const text =
+          stringField(node.text) ||
+          stringField(node.transcript) ||
+          stringField(node.result_text) ||
+          stringField(node.utterance) ||
+          stringField(node.sentence?.text) ||
+          (typeof node.result === "string" ? node.result : "");
+        if (text) {
+          events.push({
+            text,
+            isFinal: readFinalFlag(node),
+            speakerId: node.speaker_id ?? node.speakerId ?? node.spk ?? node.user_id ?? node.channel_id ?? null,
+          });
+        }
+
+        ["payload_msg", "payload", "result", "results", "utterances", "segments", "sentences", "additions"].forEach((key) =>
+          visit(node[key]),
+        );
+      };
+      visit(payload);
+      return events;
+    }
+
+    function stringField(value) {
+      return typeof value === "string" ? value.trim() : "";
+    }
+
+    function readFinalFlag(node) {
+      if (node.type === "partial" || node.result_type === "partial") return false;
+      if (node.type === "final" || node.type === "definite") return true;
+      if (typeof node.is_final === "boolean") return node.is_final;
+      if (typeof node.final === "boolean") return node.final;
+      if (typeof node.definite === "boolean") return node.definite;
+      if (typeof node.end === "boolean") return node.end;
+      if (typeof node.result_type === "string") return /final|end|complete/i.test(node.result_type);
+      return true;
+    }
+
+    function handleVoiceTranscript(event) {
+      const text = event.text.trim();
+      if (!text || event.isFinal === false) return;
+      const skill = findVoiceSkill(text);
+      if (!skill) {
+        ui.voiceStatus.textContent = `听到：${text.slice(0, 8)}`;
+        return;
+      }
+      releaseVoiceSkill(skill, event.speakerId ?? "主麦", text);
+    }
+
+    function findVoiceSkill(text) {
+      const normalized = normalizeVoiceText(text);
+      return ACTIVE_SKILL_PACK.skills
+        .filter((skill) => skill.trigger === "voice")
+        .find((skill) =>
+          [skill.name, ...(skill.voiceAliases || [])].some((alias) => normalized.includes(normalizeVoiceText(alias))),
+        );
+    }
+
+    function normalizeVoiceText(text) {
+      return text
+        .toLowerCase()
+        .replace(/[\s，。！？、,.!?:"'“”‘’（）()【】\[\]\-_/\\]/g, "");
+    }
+
+    function releaseVoiceSkill(skill, speakerId, transcript) {
+      const speakerKey = String(speakerId);
+      const cooldownKey = `${speakerKey}:${skill.id}`;
+      if (state.time < (state.voiceCooldowns[cooldownKey] || 0)) return;
+      state.voiceCooldowns[cooldownKey] = state.time + skill.cooldown;
+
+      const player = resolveVoicePlayer(speakerKey);
+      const metrics = buildVoiceMetrics(player);
+      if (!metrics) return;
+      const runtime = createHorizontalCastRuntime(metrics);
+      metrics.target = resolveSkillTarget(metrics, runtime);
+      castSkillWithClones(skill, metrics, runtime);
+
+      const targetLabel = metrics.target ? ` → P${metrics.target.order}` : "";
+      const playerLabel = player ? `P${metrics.order}` : `Speaker ${speakerKey}`;
+      ui.skillRelease.textContent = `${playerLabel} 语音释放：${skill.name}${targetLabel}`;
+      ui.voiceStatus.textContent = `${speakerKey}: ${skill.name}`;
+      if (state.soundOn && audio) playBell(360 + Math.random() * 360, 0.18);
+      console.info("Voice skill triggered", { skill: skill.name, speakerId, transcript });
+    }
+
+    function releaseClickedSkill(skill, playerId) {
+      const playerKey = String(playerId || "waiting");
+      const cooldownKey = `${playerKey}:${skill.id}`;
+      if (state.time < (state.clickCooldowns[cooldownKey] || 0)) return;
+      state.clickCooldowns[cooldownKey] = state.time + skill.cooldown;
+
+      const player = playerKey === "waiting" ? orderedPlayers()[0] || null : getPlayerById(playerKey);
+      const metrics = buildVoiceMetrics(player);
+      if (!metrics) return;
+      const runtime = createHorizontalCastRuntime(metrics);
+      metrics.target = resolveSkillTarget(metrics, runtime);
+      castSkillWithClones(skill, metrics, runtime);
+
+      const targetLabel = metrics.target ? ` → P${metrics.target.order}` : "";
+      const playerLabel = player ? `P${metrics.order}` : "演示角色";
+      ui.skillRelease.textContent = `${playerLabel} 点击释放：${skill.name}${targetLabel}`;
+      ui.voiceStatus.textContent = `点击：${skill.name}`;
+      if (state.soundOn && audio) playBell(360 + Math.random() * 360, 0.18);
+    }
+
+    function castSkillWithClones(skill, metrics, runtime) {
+      skill.effect(metrics, skill, runtime);
+      if (skill.id !== "shadow-clone") castSkillFromActiveClones(skill, metrics, runtime);
+    }
+
+    function castSkillFromActiveClones(skill, ownerMetrics, runtime) {
+      const clones = state.cloneSummons.filter((clone) => clone.ownerId === ownerMetrics.playerId && clone.life > 0);
+      for (const clone of clones) {
+        const cloneMetrics = makeCloneMetrics(ownerMetrics, clone);
+        if (!cloneMetrics) continue;
+        const cloneRuntime = {
+          ...runtime,
+          ...createHorizontalCastRuntime(cloneMetrics),
+          targetPlayerId: runtime.targetPlayerId || null,
+        };
+        cloneMetrics.target = resolveSkillTarget(cloneMetrics, cloneRuntime);
+        skill.effect(cloneMetrics, skill, cloneRuntime);
+      }
+    }
+
+    function makeCloneMetrics(ownerMetrics, clone) {
+      const owner = getPlayerById(clone.ownerId);
+      const pose = owner?.pose || ownerMetrics.pose;
+      if (!pose) return null;
+      const scale = owner?.scale || ownerMetrics.scale;
+      const shiftedPose = shiftPose(pose, clone.side * scale * 0.46, 0);
+      const clonePlayer = owner || ownerMetrics.player;
+      return getSkillMetrics(shiftedPose, clonePlayer, ownerMetrics.players);
+    }
+
+    function handleSkillCardClick(event) {
+      const card = event.target.closest(".skill-card[data-skill-id]");
+      if (!card || !ui.skillList.contains(card)) return;
+      const skill = ACTIVE_SKILL_PACK.skills.find((candidate) => candidate.id === card.dataset.skillId);
+      if (!skill) return;
+      releaseClickedSkill(skill, card.dataset.playerId);
+    }
+
+    function handleSkillCardKeydown(event) {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      handleSkillCardClick(event);
+    }
+
+    function resolveVoicePlayer(speakerKey) {
+      const players = orderedPlayers();
+      if (!players.length) return null;
+      const mapped = getPlayerById(state.voiceSpeakerMap[speakerKey]);
+      if (mapped) return mapped;
+
+      const assigned = new Set(Object.values(state.voiceSpeakerMap));
+      const player = players.find((candidate) => !assigned.has(candidate.id)) || players[state.nextVoicePlayerIndex % players.length];
+      state.nextVoicePlayerIndex++;
+      state.voiceSpeakerMap[speakerKey] = player.id;
+      return player;
+    }
+
+    function buildVoiceMetrics(player) {
+      const players = orderedPlayers();
+      if (player?.pose) return getSkillMetrics(player.pose, player, players);
+
+      const pose = amplifyPoseMotion(completeBodyPose(makeDemoPose(state.time)));
+      const fallback = {
+        id: "voice-demo",
+        order: 1,
+        pose,
+        center: bodyCenter(pose),
+        scale: bodyScale(pose),
+        poseVelocity: 18,
+        active: true,
+      };
+      return getSkillMetrics(pose, fallback, [fallback]);
+    }
+
+    function renderSkillHud() {
+      if (state.time - state.lastSkillHudAt < 0.12) return;
+      state.lastSkillHudAt = state.time;
+      const pack = state.activeSkillPack || ACTIVE_SKILL_PACK;
+      const visiblePlayers = orderedPlayers();
+      const groups = visiblePlayers.length
+        ? visiblePlayers
+        : [{ id: "waiting", order: "-", pose: null, poseVelocity: 0 }];
+      const html = groups
+        .map((player) => {
+          const runtimes = state.skillStates[player.id] || createSkillRuntimeMap();
+          const cards = pack.skills
+            .map((skill) => {
+              const runtime = runtimes[skill.id] || { stepIndex: 0, cooldownUntil: 0 };
+              const isVoice = skill.trigger === "voice";
+              const isActive = runtime.stepIndex > 0;
+              const cooldown = Math.max(0, runtime.cooldownUntil - state.time);
+              const stateLabel = cooldown > 0 ? `CD ${cooldown.toFixed(1)}s` : isActive ? "连招中" : isVoice ? "点按/语音" : skill.hint;
+              const steps = isVoice
+                ? `<li>点按释放；也可喊：${skill.voiceAliases.slice(0, 3).join(" / ")}</li>`
+                : skill.steps
+                    .map((step, index) => {
+                      const className = isActive
+                        ? index < runtime.stepIndex
+                          ? "is-done"
+                          : index === runtime.stepIndex
+                            ? "is-current"
+                            : ""
+                        : "";
+                      const hold = step.hold ? ` / 保持 ${step.hold}s` : "";
+                      return `<li class="${className}">${index + 1}. ${step.label}${hold}</li>`;
+                    })
+                    .join("");
+              return `
+                <article
+                  class="skill-card ${isActive ? "is-active" : ""} ${isVoice ? "is-voice" : ""}"
+                  data-skill-id="${skill.id}"
+                  data-player-id="${player.id}"
+                  role="button"
+                  tabindex="0"
+                  title="点击释放 ${skill.name}"
+                >
+                  <div class="skill-title"><span>${skill.name}</span><span>${stateLabel}</span></div>
+                  <ol class="skill-steps">${steps}</ol>
+                </article>
+              `;
+            })
+            .join("");
+          const playerLabel = player.id === "waiting" ? "等待玩家" : `P${player.order} / 可向左右目标释放`;
+          return `<section class="player-skill-group"><h3>${playerLabel}</h3>${cards}</section>`;
+        })
+        .join("");
+      if (html !== state.skillHudSnapshot) {
+        ui.skillList.innerHTML = html;
+        state.skillHudSnapshot = html;
+      }
+    }
+
+    function getSkillMetrics(pose, player, players) {
+      if (!pose || !good(pose.leftShoulder) || !good(pose.rightShoulder)) return null;
+      const shoulderMid = midpoint(pose.leftShoulder, pose.rightShoulder);
+      const center = bodyCenter(pose) || shoulderMid;
+      const head = headCenter(pose) || { x: shoulderMid.x, y: shoulderMid.y - 80 };
+      const scale = bodyScale(pose);
+      const shoulderWidth = Math.max(distance(pose.leftShoulder, pose.rightShoulder), scale * 0.16);
+      const hipMid = good(pose.leftHip) && good(pose.rightHip) ? midpoint(pose.leftHip, pose.rightHip) : null;
+      const chest = hipMid
+        ? {
+            x: shoulderMid.x * 0.68 + hipMid.x * 0.32,
+            y: shoulderMid.y * 0.68 + hipMid.y * 0.32,
+          }
+        : { x: shoulderMid.x, y: shoulderMid.y + scale * 0.18 };
+      const handsVisible = good(pose.leftWrist) && good(pose.rightWrist);
+      const handMid = handsVisible ? midpoint(pose.leftWrist, pose.rightWrist) : null;
+      return {
+        pose,
+        center,
+        chest,
+        head,
+        shoulderMid,
+        shoulderWidth,
+        scale,
+        handsVisible,
+        handMid,
+        handDistance: handsVisible ? distance(pose.leftWrist, pose.rightWrist) : Infinity,
+        player,
+        playerId: player.id,
+        order: player.order,
+        players,
+        target: null,
+        energy: Math.min(1, player.poseVelocity / 28),
+      };
+    }
+
+    function orderedPlayers() {
+      return [...state.players]
+        .filter((player) => player.active !== false && player.pose && player.center)
+        .sort((a, b) => a.center.x - b.center.x)
+        .map((player, index) => {
+          player.order = index + 1;
+          return player;
+        });
+    }
+
+    function resolveSkillTarget(metrics, runtime) {
+      const candidates = metrics.players.filter((player) => player.id !== metrics.playerId && player.center);
+      if (!candidates.length) return null;
+
+      const side = preferredTargetSide(metrics, runtime);
+      const sided = side ? candidates.filter((player) => Math.sign(player.center.x - metrics.center.x) === side) : [];
+      const pool = sided.length ? sided : candidates;
+      return pool.reduce((nearest, player) => {
+        const d = distance(metrics.center, player.center);
+        return !nearest || d < nearest.distance ? { ...player, distance: d } : nearest;
+      }, null);
+    }
+
+    function createHorizontalCastRuntime(metrics) {
+      const side = horizontalCastSide(metrics);
+      return {
+        castStartX: metrics.center.x - side * metrics.scale * 0.28,
+        targetPlayerId: null,
+      };
+    }
+
+    function horizontalCastSide(metrics) {
+      const otherPlayers = metrics.players.filter((player) => player.id !== metrics.playerId && player.center);
+      if (otherPlayers.length) {
+        const nearest = otherPlayers.reduce((best, player) => {
+          const d = distance(metrics.center, player.center);
+          return !best || d < best.distance ? { player, distance: d } : best;
+        }, null);
+        const dx = nearest.player.center.x - metrics.center.x;
+        if (Math.abs(dx) > metrics.scale * 0.04) return Math.sign(dx);
+      }
+      return metrics.center.x < state.width * 0.5 ? 1 : -1;
+    }
+
+    function preferredTargetSide(metrics, runtime) {
+      if (runtime.castStartX !== 0) {
+        const fromLeft = runtime.castStartX < metrics.center.x;
+        return fromLeft ? 1 : -1;
+      }
+      if (metrics.handMid && Math.abs(metrics.handMid.x - metrics.center.x) > metrics.shoulderWidth * 0.36) {
+        return Math.sign(metrics.handMid.x - metrics.center.x);
+      }
+      return 0;
+    }
+
+    function vectorToTarget(metrics, start, fallback = null) {
+      const target = metrics.target;
+      const targetPoint = target?.center || null;
+      const horizontalFallback = fallback || { x: horizontalCastSide(metrics), y: 0 };
+      const targetVector = targetPoint
+        ? {
+            x:
+              Math.abs(targetPoint.x - start.x) > metrics.scale * 0.05
+                ? targetPoint.x - start.x
+                : horizontalFallback.x * metrics.scale * 0.22,
+            y: (targetPoint.y - start.y) * 0.18,
+          }
+        : null;
+      const direction = targetPoint
+        ? normalizeVector(targetVector, horizontalFallback)
+        : horizontalFallback;
+      return { direction, targetPoint, target };
+    }
+
+    function matchHandsNearChest(metrics) {
+      if (!metrics.handsVisible) return false;
+      const { pose, chest, handMid, handDistance, scale, shoulderWidth } = metrics;
+      return (
+        handDistance < Math.max(scale * 0.22, shoulderWidth * 0.7) &&
+        distance(handMid, chest) < scale * 0.28 &&
+        Math.abs(pose.leftWrist.y - pose.rightWrist.y) < scale * 0.16
+      );
+    }
+
+    function matchBothHandsHigh(metrics) {
+      if (!metrics.handsVisible) return false;
+      const { pose, shoulderMid, scale } = metrics;
+      const highLine = shoulderMid.y - scale * 0.13;
+      return pose.leftWrist.y < highLine && pose.rightWrist.y < highLine;
+    }
+
+    function matchHandsWide(metrics) {
+      if (!metrics.handsVisible) return false;
+      const { pose, scale, shoulderWidth } = metrics;
+      const wideEnough = metrics.handDistance > Math.max(shoulderWidth * 1.45, scale * 0.34);
+      const wristMin = Math.min(pose.leftWrist.x, pose.rightWrist.x);
+      const wristMax = Math.max(pose.leftWrist.x, pose.rightWrist.x);
+      const shoulderMin = Math.min(pose.leftShoulder.x, pose.rightShoulder.x);
+      const shoulderMax = Math.max(pose.leftShoulder.x, pose.rightShoulder.x);
+      const openedPastShoulders = wristMin < shoulderMin - shoulderWidth * 0.12 && wristMax > shoulderMax + shoulderWidth * 0.12;
+      return wideEnough && openedPastShoulders;
+    }
+
+    function matchAnyHandHigh(metrics, runtime) {
+      const { pose, shoulderMid, scale } = metrics;
+      const highLine = shoulderMid.y - scale * 0.16;
+      const leftHigh = good(pose.leftWrist) && pose.leftWrist.y < highLine;
+      const rightHigh = good(pose.rightWrist) && pose.rightWrist.y < highLine;
+      if (!leftHigh && !rightHigh) return false;
+      runtime.castHand = leftHigh && (!rightHigh || pose.leftWrist.y < pose.rightWrist.y) ? "left" : "right";
+      runtime.castStartX = pose[`${runtime.castHand}Wrist`].x;
+      return true;
+    }
+
+    function matchSlashFinish(metrics, runtime) {
+      const { pose, center, shoulderMid, scale } = metrics;
+      const handKey = runtime.castHand === "left" ? "leftWrist" : "rightWrist";
+      const hand = pose[handKey];
+      if (!good(hand)) return false;
+      const startedLeft = runtime.castStartX < center.x;
+      const crossed = startedLeft ? hand.x > center.x + scale * 0.06 : hand.x < center.x - scale * 0.06;
+      const dropped = hand.y > shoulderMid.y + scale * 0.08;
+      return crossed && dropped && (metrics.energy > 0.16 || distance(hand, center) < scale * 0.42);
+    }
+
+    function pushSkillBurst(burst) {
+      state.skillBursts.push(burst);
+      if (state.skillBursts.length > MAX_SKILL_BURSTS) {
+        state.skillBursts.splice(0, state.skillBursts.length - MAX_SKILL_BURSTS);
+      }
+    }
+
+    function spawnSpiritBomb(metrics, skill) {
+      const start = metrics.handMid || metrics.chest;
+      const { direction, targetPoint, target } = vectorToTarget(metrics, start);
+      const travelDistance = targetPoint ? distance(start, targetPoint) : metrics.scale * 0.78;
+      const speed = skill.speed || 440;
+      pushSkillBurst({
+        type: "orb",
+        skillId: skill.id,
+        x: start.x,
+        y: start.y,
+        vx: direction.x * speed,
+        vy: direction.y * speed,
+        targetPlayerId: target?.id || null,
+        targetX: targetPoint?.x || start.x + direction.x * travelDistance,
+        targetY: targetPoint?.y || start.y + direction.y * travelDistance,
+        r: metrics.scale * (skill.radiusScale || 0.1),
+        color: skill.color,
+        life: clamp(travelDistance / speed + 0.35, 0.75, 1.45),
+        max: clamp(travelDistance / speed + 0.35, 0.75, 1.45),
+      });
+    }
+
+    function spawnAuraShield(metrics, skill) {
+      pushSkillBurst({
+        type: "shield",
+        skillId: skill.id,
+        x: metrics.center.x,
+        y: metrics.center.y,
+        r: metrics.scale * (skill.radiusScale || 0.38),
+        color: skill.color,
+        life: skill.life || 1.25,
+        max: skill.life || 1.25,
+      });
+    }
+
+    function spawnSlashWave(metrics, skill, runtime) {
+      const start = metrics.center;
+      const fallback = { x: runtime.castStartX < metrics.center.x ? 1 : -1, y: 0 };
+      const { direction, targetPoint, target } = vectorToTarget(metrics, start, fallback);
+      const speed = skill.speed || 660;
+      pushSkillBurst({
+        type: "slash",
+        skillId: skill.id,
+        x: metrics.center.x,
+        y: metrics.center.y,
+        vx: direction.x * speed,
+        vy: direction.y * speed,
+        angle: Math.atan2(direction.y, direction.x),
+        targetPlayerId: target?.id || null,
+        targetX: targetPoint?.x || start.x + direction.x * metrics.scale * 0.9,
+        targetY: targetPoint?.y || start.y + direction.y * metrics.scale * 0.9,
+        r: metrics.scale * (skill.radiusScale || 0.44),
+        side: runtime.castStartX < metrics.center.x ? 1 : -1,
+        color: skill.color,
+        life: targetPoint ? clamp(distance(start, targetPoint) / speed + 0.2, 0.42, 0.9) : 0.55,
+        max: targetPoint ? clamp(distance(start, targetPoint) / speed + 0.2, 0.42, 0.9) : 0.55,
+      });
+    }
+
+    function spawnKiBurst(metrics, skill) {
+      const target = metrics.target;
+      const center =
+        skill.id === "sharingan"
+          ? metrics.head
+          : skill.id === "shadow-clone-poof"
+            ? metrics.center
+            : target?.center || metrics.chest;
+      pushSkillBurst({
+        type: "burst",
+        skillId: skill.id,
+        x: center.x,
+        y: center.y,
+        r: metrics.scale * (skill.radiusScale || 0.1),
+        targetPlayerId: target?.id || null,
+        color: skill.color,
+        life: 0.85,
+        max: 0.85,
+      });
+      for (let i = 0; i < 28; i++) {
+        const angle = (i / 28) * Math.PI * 2;
+        pushSpark({
+          x: center.x,
+          y: center.y,
+          vx: Math.cos(angle) * (4 + Math.random() * 8),
+          vy: Math.sin(angle) * (4 + Math.random() * 8),
+          life: 0.45 + Math.random() * 0.45,
+          max: 0.9,
+          hue: 326,
+        });
+      }
+    }
+
+    function spawnShadowClones(metrics, skill) {
+      state.cloneSummons = state.cloneSummons.filter((clone) => clone.ownerId !== metrics.playerId);
+      for (const side of [-1, 1]) {
+        const x = metrics.center.x + side * metrics.scale * 0.46;
+        const y = metrics.center.y;
+        state.cloneSummons.push({
+          ownerId: metrics.playerId,
+          side,
+          life: SHADOW_CLONE_LIFETIME,
+          max: SHADOW_CLONE_LIFETIME,
+          color: skill.color,
+        });
+        pushSkillBurst({
+          type: "clone",
+          skillId: skill.id,
+          x,
+          y,
+          r: metrics.scale * 0.2,
+          color: skill.color,
+          life: 0.55,
+          max: 0.55,
+          seed: side,
+        });
+      }
+      spawnKiBurst(metrics, { ...skill, id: "shadow-clone-poof", radiusScale: 0.1 });
+    }
+
+    function spawnPhoenixFire(metrics, skill) {
+      const start = metrics.handMid || metrics.chest;
+      const target = metrics.target?.center;
+      const base = target
+        ? Math.atan2(target.y - start.y, target.x - start.x)
+        : -Math.PI / 2;
+      for (let i = 0; i < 5; i++) {
+        const angle = base + (i - 2) * 0.18;
+        const speed = 390 + i * 22;
+        pushSkillBurst({
+          type: "orb",
+          skillId: skill.id,
+          x: start.x,
+          y: start.y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          targetPlayerId: metrics.target?.id || null,
+          targetX: target?.x || start.x + Math.cos(angle) * metrics.scale,
+          targetY: target?.y || start.y + Math.sin(angle) * metrics.scale,
+          r: metrics.scale * 0.055,
+          color: skill.color,
+          life: 0.72,
+          max: 0.72,
+        });
+      }
+    }
+
+    function drawBackground(dt) {
+      const mode = ui.worldMode.value;
+      const colors = palette[mode];
+      const trail = Number(ui.trailRange.value) / 100;
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = `rgba(2, 3, 8, ${0.09 + (1 - trail) * 0.5})`;
+      ctx.fillRect(0, 0, state.width, state.height);
+
+      const g = ctx.createRadialGradient(
+        state.width * (0.5 + Math.sin(state.time * 0.12) * 0.13),
+        state.height * 0.48,
+        20,
+        state.width * 0.5,
+        state.height * 0.45,
+        Math.max(state.width, state.height) * 0.82,
+      );
+      g.addColorStop(0, hexToRgba(colors[2], 0.12 + state.mood * 0.08));
+      g.addColorStop(0.42, hexToRgba(colors[1], 0.38));
+      g.addColorStop(1, colors[0]);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, state.width, state.height);
+
+      if (state.frameIndex % 2 === 0) {
+        drawAtmosphere(mode, colors, dt);
+        drawFloor(mode, colors);
+      }
+      drawScanline();
+    }
+
+    function drawAtmosphere(mode, colors, dt) {
+      if (mode === "grid") {
+        drawGridWorld(colors);
+        return;
+      }
+
+      if (mode === "aurora") {
+        drawAurora(colors);
+      } else if (mode === "ink") {
+        drawInk(colors);
+      } else {
+        drawNebula(colors, mode === "void" ? 0.45 : 1);
+      }
+
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (const s of state.stars) {
+        const drift = (state.time * (0.06 + s.z * 0.28)) % state.width;
+        const x = (s.x + drift) % state.width;
+        const a = (0.18 + s.z * 0.6) * (0.55 + Math.sin(state.time * 1.4 + s.phase) * 0.45);
+        ctx.fillStyle = `rgba(255,255,255,${a})`;
+        ctx.beginPath();
+        ctx.arc(x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawNebula(colors, intensity) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (let i = 0; i < 3; i++) {
+        const x = state.width * (0.2 + i * 0.17) + Math.sin(state.time * 0.18 + i) * 80;
+        const y = state.height * (0.25 + Math.sin(i * 2.3) * 0.16) + Math.cos(state.time * 0.13 + i) * 60;
+        const r = Math.max(state.width, state.height) * (0.18 + i * 0.035);
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, hexToRgba(i % 2 ? colors[3] : colors[2], 0.11 * intensity));
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawAurora(colors) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (let ribbon = 0; ribbon < 3; ribbon++) {
+        ctx.beginPath();
+        for (let x = -80; x <= state.width + 80; x += 44) {
+          const n =
+            Math.sin(x * 0.007 + state.time * (0.45 + ribbon * 0.08)) * 60 +
+            Math.sin(x * 0.017 - state.time * 0.28 + ribbon) * 28;
+          const y = state.height * (0.22 + ribbon * 0.11) + n;
+          if (x === -80) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.lineWidth = 34 + ribbon * 16;
+        ctx.strokeStyle = hexToRgba(ribbon % 2 ? colors[3] : colors[2], 0.08);
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = hexToRgba("#ffffff", 0.16);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawInk(colors) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (let i = 0; i < 8; i++) {
+        const x = state.width * noise01(i * 10.1, state.time * 0.06);
+        const y = state.height * noise01(i * 4.7, state.time * 0.045 + 11);
+        const r = 90 + 130 * noise01(i, state.time * 0.03);
+        const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+        g.addColorStop(0, hexToRgba(i % 3 ? colors[2] : colors[3], 0.04));
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawGridWorld(colors) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      const horizon = state.height * 0.58;
+      ctx.strokeStyle = hexToRgba(colors[2], 0.18);
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 12; i++) {
+        const p = i / 12;
+        const y = horizon + Math.pow(p, 2.4) * state.height * 0.55;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(state.width, y);
+        ctx.stroke();
+      }
+      for (let i = -8; i <= 8; i++) {
+        const x = state.width * 0.5 + i * 80;
+        ctx.beginPath();
+        ctx.moveTo(state.width * 0.5, horizon);
+        ctx.lineTo(x + i * 60, state.height);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawFloor(mode, colors) {
+      ctx.save();
+      const y = state.height * 0.82;
+      const g = ctx.createLinearGradient(0, y - 30, 0, state.height);
+      g.addColorStop(0, "rgba(255,255,255,0)");
+      g.addColorStop(0.45, hexToRgba(colors[2], mode === "void" ? 0.08 : 0.13));
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, y - 80, state.width, state.height - y + 120);
+      ctx.strokeStyle = "rgba(255,255,255,0.16)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(state.width * 0.12, y + Math.sin(state.time) * 3);
+      ctx.quadraticCurveTo(state.width * 0.5, y - 24, state.width * 0.88, y + Math.cos(state.time * 0.7) * 3);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawScanline() {
+      state.scan = (state.scan + 0.9 + state.mood * 2) % (state.height + 120);
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      const g = ctx.createLinearGradient(0, state.scan - 70, 0, state.scan + 70);
+      g.addColorStop(0, "rgba(119,247,255,0)");
+      g.addColorStop(0.5, "rgba(119,247,255,0.055)");
+      g.addColorStop(1, "rgba(119,247,255,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, state.scan - 70, state.width, 140);
+      ctx.restore();
+    }
+
+    function drawAvatar(player, players, dt) {
+      const pose = player.pose;
+      if (!pose) return;
+      const mode = ui.avatarMode.value;
+      const intensity = Number(ui.reactRange.value) / 100;
+      const energy = Math.min(1, player.poseVelocity / 34) * intensity;
+      const effectFrame = state.frameIndex % 2 === 0;
+
+      if (effectFrame) {
+        addPoseParticles(pose, mode, energy);
+        drawBodyGlow(pose, mode, energy);
+      }
+
+      if (mode === "particles") drawParticleAvatar(pose, energy);
+      else if (mode === "ascii") drawAsciiAvatar(pose, energy);
+      else if (mode === "sketch") drawSketchAvatar(pose, energy);
+      else if (mode === "metal") drawMetalAvatar(pose, energy);
+      else if (mode === "aura") drawAuraAvatar(pose, energy);
+      else if (mode === "anime") drawAnimeAvatar(pose, energy);
+      else drawEgoAvatar(pose, energy);
+
+      drawPlayerLabel(player);
+      updateSkills(player, players, dt);
+    }
+
+    function updateShadowClones(dt) {
+      for (let i = state.cloneSummons.length - 1; i >= 0; i--) {
+        const clone = state.cloneSummons[i];
+        clone.life -= dt;
+        if (clone.life <= 0 || !getPlayerById(clone.ownerId)) {
+          const owner = getPlayerById(clone.ownerId);
+          const center = owner?.center;
+          if (center) spawnImpact(center.x + clone.side * (owner.scale || 220) * 0.46, center.y, clone.color, owner.scale || 220);
+          state.cloneSummons.splice(i, 1);
+        }
+      }
+    }
+
+    function drawShadowClones() {
+      for (const clone of state.cloneSummons) {
+        const owner = getPlayerById(clone.ownerId);
+        if (!owner?.pose) continue;
+        const alpha = clamp(Math.min(clone.life, clone.max - clone.life) / 0.45, 0.18, 1);
+        const dx = clone.side * (owner.scale || bodyScale(owner.pose)) * 0.46;
+        const dy = Math.sin(state.time * 4 + clone.side) * 5;
+        drawShadowClonePose(shiftPose(owner.pose, dx, dy), clone.color, alpha);
+      }
+    }
+
+    function drawShadowClonePose(pose, color, alpha) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.globalAlpha = 0.38 * alpha;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.shadowBlur = 26;
+      ctx.shadowColor = color;
+      ctx.strokeStyle = hexToRgba(color, 0.92);
+      ctx.fillStyle = hexToRgba(color, 0.22);
+      ctx.lineWidth = 3.2;
+      drawCurvedBones(pose, 1.4);
+      const head = headCenter(pose);
+      const scale = bodyScale(pose);
+      if (head) {
+        drawHeadConnector(pose, head, scale, hexToRgba(color, 0.42));
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, scale * 0.085, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawPlayerLabel(player) {
+      const head = headCenter(player.pose);
+      if (!head) return;
+      ctx.save();
+      ctx.font = "700 13px system-ui, -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(5, 9, 18, 0.72)";
+      ctx.strokeStyle = "rgba(119, 247, 255, 0.7)";
+      ctx.lineWidth = 1;
+      const label = `P${player.order || "?"}`;
+      const y = head.y - bodyScale(player.pose) * 0.18;
+      ctx.beginPath();
+      ctx.roundRect(head.x - 18, y - 12, 36, 24, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "rgba(216, 251, 255, 0.96)";
+      ctx.fillText(label, head.x, y + 1);
+      ctx.restore();
+    }
+
+    function drawBodyGlow(pose, mode, energy) {
+      const center = bodyCenter(pose);
+      if (!center) return;
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      const radius = Math.max(160, bodyScale(pose) * (0.9 + energy));
+      const g = ctx.createRadialGradient(center.x, center.y, 20, center.x, center.y, radius);
+      const hue = mode === "anime" ? "255,143,200" : mode === "metal" ? "255,213,138" : "119,247,255";
+      g.addColorStop(0, `rgba(${hue},${0.1 + energy * 0.12})`);
+      g.addColorStop(0.46, `rgba(${hue},${0.035})`);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawEgoAvatar(pose, energy) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.shadowColor = "rgba(240, 252, 255, 0.95)";
+      ctx.shadowBlur = 18 + energy * 38;
+      ctx.strokeStyle = "rgba(248, 252, 255, 0.96)";
+      ctx.fillStyle = "rgba(248, 252, 255, 0.96)";
+      ctx.lineWidth = 3.4 + energy * 2.4;
+
+      drawCurvedBones(pose, 1.1 + energy * 2.5);
+      drawPelvisGlyph(pose, "rgba(248,252,255,0.92)");
+      drawSquareHead(pose, "rgba(248,252,255,0.98)", energy, false);
+      ctx.restore();
+    }
+
+    function drawSketchAvatar(pose, energy) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (let pass = 0; pass < 3; pass++) {
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = pass % 2 ? "rgba(180,136,255,0.8)" : "rgba(255,255,255,0.8)";
+        ctx.strokeStyle = pass % 2 ? "rgba(180,136,255,0.42)" : "rgba(255,255,255,0.62)";
+        ctx.lineWidth = 1.1 + pass * 0.35;
+        drawCurvedBones(pose, 8 + energy * 13, pass * 0.37);
+      }
+      drawSquareHead(pose, "rgba(255,255,255,0.82)", energy, true);
+      ctx.restore();
+    }
+
+    function drawParticleAvatar(pose, energy) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      drawCurvedBones(pose, 0, 0, (a, b, index) => {
+        const steps = 10;
+        for (let i = 0; i <= steps; i++) {
+          const p = pointOnCurve(a, b, i / steps, index);
+          const r = 2.4 + Math.sin(state.time * 4 + i + index) * 1.2 + energy * 3;
+          ctx.fillStyle = i % 3 === 0 ? "rgba(255,143,200,0.86)" : "rgba(119,247,255,0.86)";
+          ctx.beginPath();
+          ctx.arc(p.x + randWave(index, i) * 4, p.y + randWave(i, index) * 4, Math.max(0.9, r), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      drawParticleHead(pose, energy);
+      ctx.restore();
+    }
+
+    function drawAsciiAvatar(pose, energy) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.font = `${Math.round(13 + energy * 10)}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      drawCurvedBones(pose, 0, 0, (a, b, index) => {
+        const steps = 12;
+        for (let i = 0; i <= steps; i++) {
+          const p = pointOnCurve(a, b, i / steps, index);
+          const glyph = state.asciiGlyphs[(i + index + Math.floor(state.time * 9)) % state.asciiGlyphs.length];
+          ctx.fillStyle = i % 2 ? "rgba(216,251,255,0.9)" : "rgba(180,136,255,0.82)";
+          ctx.fillText(glyph, p.x, p.y);
+        }
+      });
+      drawAsciiHead(pose, energy);
+      ctx.restore();
+    }
+
+    function drawMetalAvatar(pose, energy) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (let width = 11; width >= 3; width -= 4) {
+        ctx.lineWidth = width + energy * 8;
+        ctx.strokeStyle =
+          width > 8
+            ? "rgba(255,213,138,0.12)"
+            : width > 5
+              ? "rgba(155,210,255,0.35)"
+              : "rgba(255,255,255,0.88)";
+        ctx.shadowColor = "rgba(255,213,138,0.65)";
+        ctx.shadowBlur = 18;
+        drawCurvedBones(pose, 0.8 + energy * 3);
+      }
+      drawPelvisGlyph(pose, "rgba(255,213,138,0.78)");
+      drawSquareHead(pose, "rgba(255,245,220,0.95)", energy, false, true);
+      ctx.restore();
+    }
+
+    function drawAuraAvatar(pose, energy) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (let halo = 0; halo < 4; halo++) {
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 2 + halo * 2.3 + energy * 8;
+        ctx.strokeStyle = halo % 2 ? "rgba(180,136,255,0.13)" : "rgba(119,247,255,0.16)";
+        ctx.shadowBlur = 24 + halo * 8;
+        ctx.shadowColor = halo % 2 ? "rgba(180,136,255,0.86)" : "rgba(119,247,255,0.86)";
+        drawCurvedBones(pose, 10 + halo * 4 + energy * 12, halo * 0.31);
+      }
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(255,255,255,0.78)";
+      drawCurvedBones(pose, 2);
+      drawSquareHead(pose, "rgba(216,251,255,0.88)", energy, true);
+      ctx.restore();
+    }
+
+    function drawAnimeAvatar(pose, energy) {
+      const center = bodyCenter(pose);
+      const scale = bodyScale(pose);
+      if (!center) return;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      ctx.shadowBlur = 18;
+      ctx.shadowColor = "rgba(255,143,200,0.7)";
+      ctx.strokeStyle = "rgba(255,188,226,0.9)";
+      ctx.lineWidth = 5 + energy * 3;
+      drawCurvedBones(pose, 2 + energy * 6);
+
+      if (good(pose.leftShoulder) && good(pose.rightShoulder)) {
+        const head = headCenter(pose);
+        if (head) {
+          drawHeadConnector(pose, head, scale, "rgba(255,188,226,0.72)");
+          ctx.fillStyle = "rgba(255,143,200,0.16)";
+          ctx.beginPath();
+          ctx.ellipse(head.x, head.y - scale * 0.02, scale * 0.15, scale * 0.19, Math.sin(state.time) * 0.18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255,255,255,0.9)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = "rgba(255,255,255,0.9)";
+          ctx.beginPath();
+          ctx.arc(head.x - scale * 0.04, head.y - scale * 0.01, 3 + energy * 2, 0, Math.PI * 2);
+          ctx.arc(head.x + scale * 0.04, head.y - scale * 0.01, 3 + energy * 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.strokeStyle = "rgba(255,143,200,0.45)";
+      ctx.lineWidth = 1.3;
+      for (let i = 0; i < 6; i++) {
+        const a = state.time * 0.9 + i * 0.63;
+        const x = center.x + Math.cos(a) * scale * (0.3 + i * 0.025);
+        const y = center.y + Math.sin(a * 1.4) * scale * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(a + 1.2) * 22, y + Math.sin(a + 1.2) * 22);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawHeadConnector(pose, head, scale, color) {
+      const anchor = headAnchorFromShoulders(pose);
+      if (!anchor || !head) return;
+      const shoulderMid = midpoint(pose.leftShoulder, pose.rightShoulder);
+      const headBase = {
+        x: head.x - anchor.up.x * scale * 0.095,
+        y: head.y - anchor.up.y * scale * 0.095,
+      };
+      const control = {
+        x: (shoulderMid.x + headBase.x) / 2 + anchor.side.x * scale * 0.012,
+        y: (shoulderMid.y + headBase.y) / 2 + anchor.side.y * scale * 0.012,
+      };
+
+      ctx.save();
+      ctx.globalAlpha *= 0.72;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = Math.max(2, Math.min(6, scale * 0.014));
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(shoulderMid.x, shoulderMid.y);
+      ctx.quadraticCurveTo(control.x, control.y, headBase.x, headBase.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawCurvedBones(pose, wobble = 0, seed = 0, customDraw = null) {
+      bones.forEach(([from, to], index) => {
+        const a = pose[from];
+        const b = pose[to];
+        if (!good(a) || !good(b)) return;
+        if (customDraw) {
+          customDraw(a, b, index);
+          return;
+        }
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const wave = Math.sin(state.time * 2.1 + index * 1.7 + seed) * wobble;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(mx + nx * wave, my + ny * wave, b.x, b.y);
+        ctx.stroke();
+      });
+    }
+
+    function pointOnCurve(a, b, t, index) {
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const wobble = Math.sin(state.time * 2.1 + index * 1.7) * 12;
+      const cx = mx + nx * wobble;
+      const cy = my + ny * wobble;
+      return {
+        x: (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * cx + t * t * b.x,
+        y: (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * cy + t * t * b.y,
+      };
+    }
+
+    function drawSquareHead(pose, color, energy, rough = false, metallic = false) {
+      const head = headCenter(pose);
+      const scale = bodyScale(pose);
+      if (!head) return;
+      const w = scale * 0.16;
+      const h = scale * 0.2;
+      const tilt = Math.sin(state.time * 1.2) * 0.11 + ((pose.rightShoulder?.y || 0) - (pose.leftShoulder?.y || 0)) * 0.002;
+
+      drawHeadConnector(pose, head, scale, color);
+      ctx.save();
+      ctx.translate(head.x, head.y);
+      ctx.rotate(tilt);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = metallic ? 4 : 2.5 + energy * 1.5;
+      ctx.fillStyle = metallic ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.015)";
+      if (rough) {
+        for (let i = 0; i < 4; i++) {
+          ctx.strokeRect(
+            -w / 2 + randWave(i, 1) * 4,
+            -h / 2 + randWave(i, 2) * 4,
+            w + randWave(i, 3) * 7,
+            h + randWave(i, 4) * 7,
+          );
+        }
+      } else {
+        ctx.beginPath();
+        ctx.roundRect(-w / 2, -h / 2, w, h, 4);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(0, -h * 0.26);
+      ctx.lineTo(0, h * 0.28);
+      ctx.globalAlpha = 0.55;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawPelvisGlyph(pose, color) {
+      if (!good(pose.leftHip) || !good(pose.rightHip) || !good(pose.leftShoulder) || !good(pose.rightShoulder)) return;
+      const hip = midpoint(pose.leftHip, pose.rightHip);
+      const shoulder = midpoint(pose.leftShoulder, pose.rightShoulder);
+      const scale = bodyScale(pose);
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = "rgba(255,255,255,0.04)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(hip.x - scale * 0.1, hip.y - scale * 0.04);
+      ctx.quadraticCurveTo(shoulder.x, shoulder.y + scale * 0.32, hip.x + scale * 0.1, hip.y - scale * 0.04);
+      ctx.quadraticCurveTo(hip.x, hip.y + scale * 0.1, hip.x - scale * 0.1, hip.y - scale * 0.04);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawParticleHead(pose, energy) {
+      const head = headCenter(pose);
+      const scale = bodyScale(pose);
+      if (!head) return;
+      drawHeadConnector(pose, head, scale, "rgba(119,247,255,0.52)");
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2 + state.time * 0.5;
+        const r = scale * (0.09 + noise01(i, state.time) * 0.06);
+        ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.86)" : "rgba(119,247,255,0.76)";
+        ctx.beginPath();
+        ctx.arc(head.x + Math.cos(a) * r, head.y + Math.sin(a) * r * 1.25, 1.8 + energy * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawAsciiHead(pose, energy) {
+      const head = headCenter(pose);
+      const scale = bodyScale(pose);
+      if (!head) return;
+      drawHeadConnector(pose, head, scale, "rgba(255,255,255,0.58)");
+      const rows = ["╭────╮", "│AI01│", "│SELF│", "╰────╯"];
+      ctx.font = `${Math.round(12 + energy * 5)}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      rows.forEach((row, i) => ctx.fillText(row, head.x, head.y - scale * 0.07 + i * 16));
+    }
+
+    function addPoseParticles(pose, mode, energy) {
+      const hands = [pose.leftWrist, pose.rightWrist].filter(good);
+      const amount = mode === "particles" || mode === "aura" ? 1 : energy > 0.22 ? 1 : 0;
+      for (const hand of hands) {
+        for (let i = 0; i < amount; i++) {
+          pushSpark({
+            x: hand.x,
+            y: hand.y,
+            vx: (Math.random() - 0.5) * (1 + energy * 9),
+            vy: (Math.random() - 0.5) * (1 + energy * 9),
+            life: 0.7 + Math.random() * 0.8,
+            max: 0.7 + Math.random() * 0.8,
+            hue: mode === "anime" ? 326 : mode === "metal" ? 42 : Math.random() > 0.5 ? 186 : 264,
+          });
+        }
+      }
+    }
+
+    function pushSpark(spark) {
+      state.sparks.push(spark);
+      if (state.sparks.length > MAX_SPARKS) {
+        state.sparks.splice(0, state.sparks.length - MAX_SPARKS);
+      }
+    }
+
+    function drawSparks(dt) {
+      fx.clearRect(0, 0, state.width, state.height);
+      fx.save();
+      fx.globalCompositeOperation = "screen";
+      fx.shadowBlur = 0;
+      for (let i = state.sparks.length - 1; i >= 0; i--) {
+        const p = state.sparks[i];
+        p.life -= dt;
+        p.x += p.vx * 32 * dt;
+        p.y += p.vy * 32 * dt;
+        p.vx *= 0.985;
+        p.vy *= 0.985;
+        if (p.life <= 0) {
+          state.sparks.splice(i, 1);
+          continue;
+        }
+        const a = p.life / p.max;
+        fx.fillStyle = `hsla(${p.hue}, 100%, 72%, ${a * 0.82})`;
+        fx.beginPath();
+        fx.arc(p.x, p.y, 1.5 + a * 4.8, 0, Math.PI * 2);
+        fx.fill();
+      }
+      drawSkillBursts(dt);
+      fx.restore();
+    }
+
+    function drawSkillBursts(dt) {
+      for (let i = state.skillBursts.length - 1; i >= 0; i--) {
+        const burst = state.skillBursts[i];
+        burst.life -= dt;
+        if (burst.life <= 0) {
+          state.skillBursts.splice(i, 1);
+          continue;
+        }
+
+        if (burst.type === "orb") drawEnergyOrb(burst, dt);
+        else if (burst.type === "shield") drawEnergyShield(burst);
+        else if (burst.type === "slash") drawSlashBurst(burst, dt);
+        else if (burst.type === "burst") drawRadialBurst(burst);
+        else if (burst.type === "clone") drawCloneBurst(burst);
+      }
+    }
+
+    function drawEnergyOrb(burst, dt) {
+      const progress = 1 - burst.life / burst.max;
+      const alpha = burst.life / burst.max;
+      const target = getPlayerById(burst.targetPlayerId);
+      if (target?.center) {
+        burst.targetX = target.center.x;
+        burst.targetY = target.center.y;
+        const desired = normalizeVector({ x: burst.targetX - burst.x, y: burst.targetY - burst.y }, { x: burst.vx, y: burst.vy });
+        const speed = Math.hypot(burst.vx, burst.vy) || 440;
+        burst.vx = burst.vx * 0.82 + desired.x * speed * 0.18;
+        burst.vy = burst.vy * 0.82 + desired.y * speed * 0.18;
+        if (distance(burst, target.center) < Math.max(36, (target.scale || 220) * 0.16)) {
+          spawnImpact(target.center.x, target.center.y, burst.color, target.scale || burst.r * 8);
+          burst.life = 0;
+          return;
+        }
+      }
+      burst.x += burst.vx * dt;
+      burst.y += burst.vy * dt;
+      const radius = burst.r * (1 + progress * 1.8);
+      const gradient = fx.createRadialGradient(burst.x, burst.y, 0, burst.x, burst.y, radius * 2.4);
+      gradient.addColorStop(0, hexToRgba("#ffffff", 0.92 * alpha));
+      gradient.addColorStop(0.24, hexToRgba(burst.color, 0.72 * alpha));
+      gradient.addColorStop(1, hexToRgba(burst.color, 0));
+      fx.fillStyle = gradient;
+      fx.beginPath();
+      fx.arc(burst.x, burst.y, radius * 2.4, 0, Math.PI * 2);
+      fx.fill();
+      fx.strokeStyle = hexToRgba("#ffffff", 0.68 * alpha);
+      fx.lineWidth = 2 + progress * 5;
+      for (let ring = 0; ring < 3; ring++) {
+        fx.beginPath();
+        fx.arc(burst.x, burst.y, radius * (0.7 + ring * 0.48 + progress * 0.8), 0, Math.PI * 2);
+        fx.stroke();
+      }
+      if (burst.skillId === "rasengan") drawSpiralOrb(burst, radius, alpha);
+      else if (burst.skillId === "fireball" || burst.skillId === "phoenix-fire") drawFlameOrb(burst, radius, alpha);
+      else if (burst.skillId === "water-dragon") drawWaterDragonOrb(burst, radius, alpha);
+    }
+
+    function drawEnergyShield(burst) {
+      const progress = 1 - burst.life / burst.max;
+      const alpha = burst.life / burst.max;
+      if (burst.skillId === "mud-wall") {
+        drawMudWall(burst, progress, alpha);
+        return;
+      }
+      if (burst.skillId === "susanoo") {
+        drawSusanooShield(burst, progress, alpha);
+        return;
+      }
+      fx.strokeStyle = hexToRgba(burst.color, 0.72 * alpha);
+      fx.lineWidth = 2 + progress * 6;
+      fx.shadowBlur = 28;
+      fx.shadowColor = burst.color;
+      for (let ring = 0; ring < 4; ring++) {
+        fx.beginPath();
+        fx.arc(burst.x, burst.y, burst.r * (0.72 + ring * 0.14 + Math.sin(state.time * 8 + ring) * 0.025), 0, Math.PI * 2);
+        fx.stroke();
+      }
+    }
+
+    function drawSlashBurst(burst, dt) {
+      const progress = 1 - burst.life / burst.max;
+      const alpha = burst.life / burst.max;
+      if (burst.vx || burst.vy) {
+        burst.x += burst.vx * dt;
+        burst.y += burst.vy * dt;
+      }
+      const target = getPlayerById(burst.targetPlayerId);
+      if (target?.center && distance(burst, target.center) < Math.max(42, (target.scale || burst.r) * 0.2)) {
+        spawnImpact(target.center.x, target.center.y, burst.color, target.scale || burst.r);
+        burst.life = 0;
+        return;
+      }
+      if (typeof burst.angle === "number") {
+        if (burst.skillId === "chidori") {
+          drawLightningBurst(burst, alpha);
+          return;
+        }
+        if (burst.skillId === "rasen-shuriken") {
+          drawShurikenBurst(burst, alpha);
+          return;
+        }
+        fx.save();
+        fx.translate(burst.x, burst.y);
+        fx.rotate(burst.angle);
+        fx.strokeStyle = hexToRgba(burst.color, 0.86 * alpha);
+        fx.lineCap = "round";
+        fx.lineWidth = 8 * alpha + 2;
+        fx.shadowBlur = 18;
+        fx.shadowColor = burst.color;
+        fx.beginPath();
+        fx.moveTo(-burst.r * 0.18, -burst.r * (0.38 + progress * 0.25));
+        fx.quadraticCurveTo(burst.r * (0.35 + progress * 0.28), 0, -burst.r * 0.18, burst.r * (0.38 + progress * 0.25));
+        fx.stroke();
+        fx.strokeStyle = hexToRgba("#ffffff", 0.78 * alpha);
+        fx.lineWidth = 2;
+        fx.beginPath();
+        fx.moveTo(-burst.r * 0.08, -burst.r * 0.3);
+        fx.quadraticCurveTo(burst.r * (0.28 + progress * 0.2), 0, -burst.r * 0.08, burst.r * 0.3);
+        fx.stroke();
+        fx.restore();
+        return;
+      }
+      const start = burst.side > 0 ? Math.PI * 0.72 : Math.PI * 0.28;
+      const end = start + burst.side * (Math.PI * (0.72 + progress * 0.42));
+      fx.strokeStyle = hexToRgba(burst.color, 0.86 * alpha);
+      fx.lineCap = "round";
+      fx.lineWidth = 8 * alpha + 2;
+      fx.shadowBlur = 22;
+      fx.shadowColor = burst.color;
+      fx.beginPath();
+      fx.arc(burst.x, burst.y, burst.r * (0.88 + progress * 0.45), start, end, burst.side < 0);
+      fx.stroke();
+      fx.strokeStyle = hexToRgba("#ffffff", 0.78 * alpha);
+      fx.lineWidth = 2;
+      fx.beginPath();
+      fx.arc(burst.x, burst.y, burst.r * (0.72 + progress * 0.55), start, end, burst.side < 0);
+      fx.stroke();
+    }
+
+    function getPlayerById(playerId) {
+      if (!playerId) return null;
+      return state.players.find((player) => String(player.id) === String(playerId)) || null;
+    }
+
+    function spawnImpact(x, y, color, scale) {
+      pushSkillBurst({
+        type: "burst",
+        x,
+        y,
+        r: Math.max(24, scale * 0.08),
+        color,
+        life: 0.38,
+        max: 0.38,
+      });
+    }
+
+    function drawRadialBurst(burst) {
+      const progress = 1 - burst.life / burst.max;
+      const alpha = burst.life / burst.max;
+      if (burst.skillId === "sharingan") {
+        drawEyeBurst(burst, progress, alpha);
+        return;
+      }
+      const radius = burst.r + progress * burst.r * 4.6;
+      fx.strokeStyle = hexToRgba(burst.color, 0.78 * alpha);
+      fx.lineWidth = 2 + alpha * 5;
+      fx.shadowBlur = 24;
+      fx.shadowColor = burst.color;
+      fx.beginPath();
+      fx.arc(burst.x, burst.y, radius, 0, Math.PI * 2);
+      fx.stroke();
+      fx.strokeStyle = hexToRgba("#ffffff", 0.46 * alpha);
+      for (let i = 0; i < 16; i++) {
+        const angle = (i / 16) * Math.PI * 2 + state.time * 0.4;
+        fx.beginPath();
+        fx.moveTo(burst.x + Math.cos(angle) * radius * 0.55, burst.y + Math.sin(angle) * radius * 0.55);
+        fx.lineTo(burst.x + Math.cos(angle) * radius * 1.2, burst.y + Math.sin(angle) * radius * 1.2);
+        fx.stroke();
+      }
+    }
+
+    function drawSpiralOrb(burst, radius, alpha) {
+      fx.save();
+      fx.translate(burst.x, burst.y);
+      fx.rotate(state.time * 7);
+      fx.strokeStyle = hexToRgba("#ffffff", 0.82 * alpha);
+      fx.lineWidth = 2.5;
+      fx.lineCap = "round";
+      for (let arm = 0; arm < 3; arm++) {
+        fx.beginPath();
+        for (let i = 0; i <= 28; i++) {
+          const p = i / 28;
+          const a = arm * (Math.PI * 2 / 3) + p * Math.PI * 1.8;
+          const r = radius * p;
+          const x = Math.cos(a) * r;
+          const y = Math.sin(a) * r;
+          if (i === 0) fx.moveTo(x, y);
+          else fx.lineTo(x, y);
+        }
+        fx.stroke();
+      }
+      fx.restore();
+    }
+
+    function drawFlameOrb(burst, radius, alpha) {
+      const angle = Math.atan2(burst.vy || -1, burst.vx || 0);
+      fx.save();
+      fx.translate(burst.x, burst.y);
+      fx.rotate(angle);
+      fx.fillStyle = hexToRgba(burst.color, 0.38 * alpha);
+      fx.strokeStyle = hexToRgba("#ffd58a", 0.78 * alpha);
+      fx.lineWidth = 2;
+      for (let i = 0; i < 5; i++) {
+        const y = (i - 2) * radius * 0.32;
+        fx.beginPath();
+        fx.moveTo(-radius * (1.8 + i * 0.12), y);
+        fx.quadraticCurveTo(-radius * 0.35, y - radius * 0.5, radius * 0.55, y);
+        fx.quadraticCurveTo(-radius * 0.35, y + radius * 0.5, -radius * (1.8 + i * 0.12), y);
+        fx.fill();
+        fx.stroke();
+      }
+      fx.restore();
+    }
+
+    function drawWaterDragonOrb(burst, radius, alpha) {
+      const angle = Math.atan2(burst.vy || -1, burst.vx || 0);
+      fx.save();
+      fx.translate(burst.x, burst.y);
+      fx.rotate(angle);
+      fx.strokeStyle = hexToRgba(burst.color, 0.9 * alpha);
+      fx.lineWidth = Math.max(3, radius * 0.16);
+      fx.lineCap = "round";
+      fx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const p = i / 24;
+        const x = -radius * 2.4 * p;
+        const y = Math.sin(p * Math.PI * 3 + state.time * 8) * radius * 0.45 * (1 - p * 0.35);
+        if (i === 0) fx.moveTo(x, y);
+        else fx.lineTo(x, y);
+      }
+      fx.stroke();
+      fx.fillStyle = hexToRgba("#d8fbff", 0.78 * alpha);
+      fx.beginPath();
+      fx.moveTo(radius * 0.9, 0);
+      fx.lineTo(radius * 0.2, -radius * 0.34);
+      fx.lineTo(radius * 0.32, radius * 0.34);
+      fx.closePath();
+      fx.fill();
+      fx.restore();
+    }
+
+    function drawMudWall(burst, progress, alpha) {
+      const width = burst.r * 1.45;
+      const height = burst.r * (1.45 + progress * 0.25);
+      const baseY = burst.y + burst.r * 0.55;
+      fx.save();
+      fx.translate(burst.x, baseY);
+      fx.fillStyle = hexToRgba(burst.color, 0.22 * alpha);
+      fx.strokeStyle = hexToRgba("#ffd58a", 0.64 * alpha);
+      fx.lineWidth = 2;
+      for (let row = 0; row < 5; row++) {
+        const y = -height * ((row + 1) / 5);
+        const blocks = row % 2 ? 3 : 4;
+        for (let col = 0; col < blocks; col++) {
+          const w = width / blocks;
+          const x = -width / 2 + col * w;
+          fx.beginPath();
+          fx.roundRect(x + 2, y, w - 4, height / 5 - 3, 5);
+          fx.fill();
+          fx.stroke();
+        }
+      }
+      fx.restore();
+    }
+
+    function drawSusanooShield(burst, progress, alpha) {
+      fx.save();
+      fx.translate(burst.x, burst.y);
+      fx.strokeStyle = hexToRgba(burst.color, 0.78 * alpha);
+      fx.lineWidth = 3 + progress * 5;
+      fx.shadowBlur = 34;
+      fx.shadowColor = burst.color;
+      for (let side of [-1, 1]) {
+        fx.beginPath();
+        fx.moveTo(side * burst.r * 0.18, -burst.r * 0.92);
+        fx.quadraticCurveTo(side * burst.r * 0.86, -burst.r * 0.35, side * burst.r * 0.62, burst.r * 0.62);
+        fx.stroke();
+        for (let rib = 0; rib < 4; rib++) {
+          const y = -burst.r * 0.46 + rib * burst.r * 0.28;
+          fx.beginPath();
+          fx.moveTo(0, y);
+          fx.quadraticCurveTo(side * burst.r * 0.38, y + burst.r * 0.1, side * burst.r * 0.72, y + burst.r * 0.22);
+          fx.stroke();
+        }
+      }
+      fx.beginPath();
+      fx.arc(0, -burst.r * 1.02, burst.r * 0.2, 0, Math.PI * 2);
+      fx.stroke();
+      fx.restore();
+    }
+
+    function drawLightningBurst(burst, alpha) {
+      fx.save();
+      fx.translate(burst.x, burst.y);
+      fx.rotate(burst.angle);
+      fx.strokeStyle = hexToRgba("#ffffff", 0.92 * alpha);
+      fx.lineWidth = 3.5;
+      fx.shadowBlur = 26;
+      fx.shadowColor = burst.color;
+      for (let bolt = -1; bolt <= 1; bolt++) {
+        fx.beginPath();
+        fx.moveTo(-burst.r * 0.85, bolt * burst.r * 0.16);
+        for (let i = 1; i <= 7; i++) {
+          const x = -burst.r * 0.85 + (i / 7) * burst.r * 1.9;
+          const y = bolt * burst.r * 0.16 + (i % 2 ? -1 : 1) * burst.r * (0.16 + Math.random() * 0.12);
+          fx.lineTo(x, y);
+        }
+        fx.stroke();
+      }
+      fx.restore();
+    }
+
+    function drawShurikenBurst(burst, alpha) {
+      fx.save();
+      fx.translate(burst.x, burst.y);
+      fx.rotate(burst.angle + state.time * 12);
+      fx.fillStyle = hexToRgba(burst.color, 0.3 * alpha);
+      fx.strokeStyle = hexToRgba("#ffffff", 0.84 * alpha);
+      fx.lineWidth = 2.2;
+      for (let blade = 0; blade < 4; blade++) {
+        fx.rotate(Math.PI / 2);
+        fx.beginPath();
+        fx.moveTo(0, 0);
+        fx.lineTo(burst.r * 0.85, -burst.r * 0.24);
+        fx.lineTo(burst.r * 1.28, 0);
+        fx.lineTo(burst.r * 0.85, burst.r * 0.24);
+        fx.closePath();
+        fx.fill();
+        fx.stroke();
+      }
+      fx.beginPath();
+      fx.arc(0, 0, burst.r * 0.22, 0, Math.PI * 2);
+      fx.stroke();
+      fx.restore();
+    }
+
+    function drawEyeBurst(burst, progress, alpha) {
+      const radius = burst.r + progress * burst.r * 3.2;
+      fx.save();
+      fx.translate(burst.x, burst.y);
+      fx.strokeStyle = hexToRgba(burst.color, 0.88 * alpha);
+      fx.fillStyle = hexToRgba(burst.color, 0.12 * alpha);
+      fx.lineWidth = 2.5;
+      fx.shadowBlur = 28;
+      fx.shadowColor = burst.color;
+      fx.beginPath();
+      fx.ellipse(0, 0, radius * 1.45, radius * 0.72, 0, 0, Math.PI * 2);
+      fx.fill();
+      fx.stroke();
+      for (let ring = 0; ring < 2; ring++) {
+        fx.beginPath();
+        fx.arc(0, 0, radius * (0.32 + ring * 0.25), 0, Math.PI * 2);
+        fx.stroke();
+      }
+      for (let i = 0; i < 3; i++) {
+        const a = state.time * 2 + i * Math.PI * 2 / 3;
+        const x = Math.cos(a) * radius * 0.52;
+        const y = Math.sin(a) * radius * 0.52;
+        fx.beginPath();
+        fx.arc(x, y, radius * 0.08, 0, Math.PI * 2);
+        fx.fill();
+      }
+      fx.restore();
+    }
+
+    function drawCloneBurst(burst) {
+      const progress = 1 - burst.life / burst.max;
+      const alpha = burst.life / burst.max;
+      const sway = Math.sin(state.time * 10 + burst.seed) * burst.r * 0.12;
+      fx.save();
+      fx.translate(burst.x + sway, burst.y - progress * burst.r * 0.6);
+      fx.globalAlpha = alpha * 0.76;
+      fx.strokeStyle = hexToRgba(burst.color, 0.86);
+      fx.fillStyle = hexToRgba("#ffffff", 0.08);
+      fx.lineCap = "round";
+      fx.lineWidth = 2.5;
+      fx.shadowBlur = 18;
+      fx.shadowColor = burst.color;
+      fx.beginPath();
+      fx.arc(0, -burst.r * 1.35, burst.r * 0.28, 0, Math.PI * 2);
+      fx.fill();
+      fx.stroke();
+      fx.beginPath();
+      fx.moveTo(0, -burst.r);
+      fx.lineTo(0, burst.r * 0.25);
+      fx.moveTo(-burst.r * 0.5, -burst.r * 0.52);
+      fx.lineTo(burst.r * 0.5, -burst.r * 0.52);
+      fx.moveTo(0, burst.r * 0.25);
+      fx.lineTo(-burst.r * 0.44, burst.r);
+      fx.moveTo(0, burst.r * 0.25);
+      fx.lineTo(burst.r * 0.44, burst.r);
+      fx.stroke();
+      fx.restore();
+    }
+
+    function updateMoodLabel(energy) {
+      const label = energy > 0.65 ? "高能 / 触发光爆" : energy > 0.32 ? "流动 / 肢体响应" : "待机 / 呼吸";
+      if (label !== state.moodLabel) {
+        ui.moodStatus.textContent = label;
+        state.moodLabel = label;
+      }
+    }
+
+    function maybePlayGestureTone(pose, energy) {
+      state.toneCooldown -= 1 / 60;
+      if (!state.soundOn || !audio || state.toneCooldown > 0 || energy < 0.42) return;
+      const wrist = pose.rightWrist || pose.leftWrist;
+      if (!wrist) return;
+      const freq = 220 + (1 - wrist.y / state.height) * 560;
+      playBell(freq, 0.08 + energy * 0.12);
+      state.toneCooldown = 0.24;
+    }
+
+    function initAudio() {
+      if (audio) return;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const context = new Ctx();
+      const master = context.createGain();
+      master.gain.value = 0.18;
+      master.connect(context.destination);
+
+      const delay = context.createDelay(1);
+      delay.delayTime.value = 0.38;
+      const feedback = context.createGain();
+      feedback.gain.value = 0.28;
+      delay.connect(feedback);
+      feedback.connect(delay);
+      delay.connect(master);
+
+      const pad = context.createGain();
+      pad.gain.value = 0.035;
+      pad.connect(master);
+
+      [55, 82.41, 110].forEach((freq, i) => {
+        const osc = context.createOscillator();
+        const gain = context.createGain();
+        osc.type = i === 0 ? "sine" : "triangle";
+        osc.frequency.value = freq;
+        gain.gain.value = 0.045 / (i + 1);
+        osc.connect(gain);
+        gain.connect(pad);
+        osc.start();
+      });
+
+      audio = { context, master, delay, pad };
+      state.audioReady = true;
+    }
+
+    function toggleSound() {
+      initAudio();
+      if (audio.context.state === "suspended") audio.context.resume();
+      state.soundOn = !state.soundOn;
+      audio.master.gain.setTargetAtTime(state.soundOn ? 0.18 : 0.0001, audio.context.currentTime, 0.05);
+      ui.toggleSound.textContent = state.soundOn ? "关闭环境声" : "开启环境声";
+    }
+
+    function playBell(freq, amount) {
+      const now = audio.context.currentTime;
+      const osc = audio.context.createOscillator();
+      const gain = audio.context.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.6, now + 0.18);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(amount, now + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+      osc.connect(gain);
+      gain.connect(audio.delay);
+      gain.connect(audio.master);
+      osc.start(now);
+      osc.stop(now + 0.58);
+    }
+
+    function midpoint(a, b) {
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    }
+
+    function distance(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function normalizeVector(vector, fallback) {
+      const length = Math.hypot(vector.x, vector.y);
+      if (length < 0.0001) return fallback;
+      return { x: vector.x / length, y: vector.y / length };
+    }
+
+    function bodyCenter(pose) {
+      const points = [pose.leftShoulder, pose.rightShoulder, pose.leftHip, pose.rightHip].filter(good);
+      if (!points.length) return null;
+      return {
+        x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+        y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+      };
+    }
+
+    function bodyScale(pose) {
+      const top = headCenter(pose);
+      const feet = [pose.leftAnkle, pose.rightAnkle].filter(good);
+      if (top && feet.length) {
+        const foot = feet.reduce((sum, p) => sum + p.y, 0) / feet.length;
+        return Math.max(180, Math.abs(foot - top.y));
+      }
+      return Math.min(state.width, state.height) * 0.46;
+    }
+
+    function headCenter(pose) {
+      const shoulderAnchor = headAnchorFromShoulders(pose);
+      if (shoulderAnchor) {
+        const face = faceCenter(pose);
+        if (!face) return shoulderAnchor.center;
+
+        const dx = face.x - shoulderAnchor.center.x;
+        const dy = face.y - shoulderAnchor.center.y;
+        const sideShift = clamp(dx * shoulderAnchor.side.x + dy * shoulderAnchor.side.y, -shoulderAnchor.width * 0.34, shoulderAnchor.width * 0.34);
+        const upShift = clamp(dx * shoulderAnchor.up.x + dy * shoulderAnchor.up.y, -shoulderAnchor.width * 0.16, shoulderAnchor.width * 0.26);
+        return {
+          x: shoulderAnchor.center.x + shoulderAnchor.side.x * sideShift * 0.55 + shoulderAnchor.up.x * upShift * 0.35,
+          y: shoulderAnchor.center.y + shoulderAnchor.side.y * sideShift * 0.55 + shoulderAnchor.up.y * upShift * 0.35,
+        };
+      }
+
+      if (good(pose.nose)) {
+        return { x: pose.nose.x, y: pose.nose.y - 28 };
+      }
+      if (good(pose.leftEar) && good(pose.rightEar)) return midpoint(pose.leftEar, pose.rightEar);
+      return null;
+    }
+
+    function faceCenter(pose) {
+      if (good(pose.leftEar) && good(pose.rightEar)) return midpoint(pose.leftEar, pose.rightEar);
+      if (good(pose.leftEye) && good(pose.rightEye)) return midpoint(pose.leftEye, pose.rightEye);
+      if (good(pose.nose)) return pose.nose;
+      return null;
+    }
+
+    function headAnchorFromShoulders(pose) {
+      if (!good(pose.leftShoulder) || !good(pose.rightShoulder)) return null;
+      const shoulderMid = midpoint(pose.leftShoulder, pose.rightShoulder);
+      const shoulderWidth = Math.max(distance(pose.leftShoulder, pose.rightShoulder), Math.min(state.width, state.height) * 0.08);
+      const side = normalizeVector(
+        { x: pose.rightShoulder.x - pose.leftShoulder.x, y: pose.rightShoulder.y - pose.leftShoulder.y },
+        { x: 1, y: 0 },
+      );
+      let down = { x: 0, y: 1 };
+      if (good(pose.leftHip) && good(pose.rightHip)) {
+        const hipMid = midpoint(pose.leftHip, pose.rightHip);
+        down = normalizeVector({ x: hipMid.x - shoulderMid.x, y: hipMid.y - shoulderMid.y }, down);
+      }
+      const up = { x: -down.x, y: -down.y };
+      return {
+        center: {
+          x: shoulderMid.x + up.x * shoulderWidth * 0.72,
+          y: shoulderMid.y + up.y * shoulderWidth * 0.72,
+        },
+        side,
+        up,
+        down,
+        width: shoulderWidth,
+      };
+    }
+
+    function hexToRgba(hex, alpha) {
+      const value = hex.replace("#", "");
+      const bigint = parseInt(value, 16);
+      const r = (bigint >> 16) & 255;
+      const g = (bigint >> 8) & 255;
+      const b = bigint & 255;
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+
+    function randWave(a, b) {
+      return Math.sin(a * 127.1 + b * 311.7 + state.time * 2.3);
+    }
+
+    function noise01(a, b) {
+      return (Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1 * 0.5 + 0.5;
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - state.lastTime) / 1000 || 0.016);
+      state.lastTime = now;
+      state.time += dt;
+      state.frameIndex++;
+
+      detectPose();
+      const rawPoses = state.rawPoses.length
+        ? state.rawPoses
+        : state.cameraReady
+          ? []
+          : [makeDemoPose(state.time)];
+      const targetPoses = rawPoses
+        .map((pose) => amplifyPoseMotion(completeBodyPose(pose)))
+        .filter(Boolean);
+      const players = orderedPlayers(updatePlayers(targetPoses, dt));
+      const peakEnergy = players.reduce((max, player) => Math.max(max, Math.min(1, player.poseVelocity / 34)), 0);
+      state.mood = state.mood * 0.9 + peakEnergy * (Number(ui.reactRange.value) / 100) * 0.1;
+
+      drawBackground(dt);
+      updateShadowClones(dt);
+      for (const player of players) drawAvatar(player, players, dt);
+      drawShadowClones();
+      drawSparks(dt);
+      renderSkillHud();
+      updateMoodLabel(peakEnergy);
+      const leadPlayer = players.reduce((lead, player) => (!lead || player.poseVelocity > lead.poseVelocity ? player : lead), null);
+      if (leadPlayer) maybePlayGestureTone(leadPlayer.pose, peakEnergy);
+
+      requestAnimationFrame(loop);
+    }
+
+    function bindEvents() {
+      window.addEventListener("resize", resize);
+      window.addEventListener("pointermove", (event) => {
+        state.pointer.x = event.clientX;
+        state.pointer.y = event.clientY;
+        state.pointer.active = true;
+        if (!state.cameraReady) setStatus("Demo skeleton", "鼠标驱动预览");
+      });
+      window.addEventListener("pointerleave", () => {
+        state.pointer.active = false;
+      });
+      ui.startCamera.addEventListener("click", startCamera);
+      ui.startVoice.addEventListener("click", startVoiceSkills);
+      ui.skillList.addEventListener("click", handleSkillCardClick);
+      ui.skillList.addEventListener("keydown", handleSkillCardKeydown);
+      ui.toggleSound.addEventListener("click", toggleSound);
+      ui.toggleVideo.addEventListener("click", () => {
+        state.showVideo = !state.showVideo;
+        document.body.classList.toggle("show-video", state.showVideo);
+        ui.toggleVideo.textContent = state.showVideo ? "隐藏摄像头" : "显示摄像头";
+      });
+      ui.collapseResearch.addEventListener("click", () => {
+        ui.researchBody.classList.toggle("hidden");
+        ui.collapseResearch.textContent = ui.researchBody.classList.contains("hidden") ? "展开" : "收起";
+      });
+      ui.collapseSkills.addEventListener("click", () => {
+        const collapsed = ui.collapseSkills.closest(".skill-panel").classList.toggle("is-collapsed");
+        ui.collapseSkills.textContent = collapsed ? "展开" : "收起";
+        ui.collapseSkills.setAttribute("aria-expanded", String(!collapsed));
+      });
+      ui.avatarMode.addEventListener("change", () => {
+        showToast("数字镜像形态已切换", `当前形态：${ui.avatarMode.options[ui.avatarMode.selectedIndex].text}`);
+      });
+      ui.worldMode.addEventListener("change", () => {
+        showToast("数字世界已切换", `当前场景：${ui.worldMode.options[ui.worldMode.selectedIndex].text}`);
+      });
+    }
+
+    resize();
+    bindEvents();
+    initSkillPack();
+    loadDeploymentConfig();
+    requestAnimationFrame(loop);
+    window.setTimeout(() => ui.toast.classList.add("is-gone"), 6200);
+  </script>
+</body>
+</html>
